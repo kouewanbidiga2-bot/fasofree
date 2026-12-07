@@ -829,7 +829,13 @@ export class DashboardService implements OnModuleInit {
       const due = await this.db
         .query(`SELECT id FROM dashboard_broadcasts WHERE "sentAt" IS NULL AND "cancelledAt" IS NULL
         AND "scheduledAt" <= NOW() ORDER BY "scheduledAt" LIMIT 20`);
-      for (const row of due) await this.publish(row.id);
+      for (const row of due) {
+        try {
+          await this.publish(row.id);
+        } catch {
+          this.logger.warn(`La diffusion ${row.id} reste en attente de publication.`);
+        }
+      }
     } catch (error) {
       this.logger.warn(
         'Diffusions en attente. Vérifiez la disponibilité de la base et la migration dashboard.',
