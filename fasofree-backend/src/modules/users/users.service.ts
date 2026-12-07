@@ -7,20 +7,20 @@ import { Injectable, NotFoundException, ConflictException, ForbiddenException, B
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, In } from 'typeorm';
 import * as bcrypt from 'bcrypt';
-import { randomInt } from 'crypto';
+import { randomBytes, randomInt } from 'crypto';
+import { isRetiredAdminPassword } from '../auth/retired-admin-password';
 import { User } from './entities/user.entity';
 import { UserRole } from './entities/user-role.enum';
 import { UpdateDriverStatusDto } from './dto/update-driver-status.dto';
 import { Business } from '../businesses/entities/business.entity';
 
-/** Super Admin maître — créé au boot, identifiants fixes dans le code.
+/** Super Admin maître — créé au boot, identité fixe.
  *  Ce compte est intouchable : le trigger BDD (migration
  *  ProtectMasterSuperAdmin) bloque suppression / rétrogradation /
  *  désactivation / changement d'email, quelle que soit la source. */
 const MASTER_SUPER_ADMIN = {
   id: 'e22f06f8-451d-4c78-b6bb-b31ce3d85f6b', // id stable du compte en base
   email: 'bidigaimrane7@gmail.com',
-  password: 'Imr@ne-aufaso1',
   fullName: 'BIDIGA Imrane',
   phone: '22677836217', // tel en base (format hérité sans +226)
 };
@@ -31,7 +31,6 @@ const MASTER_SUPER_ADMIN = {
  *  EnforceSuperAdminSet) : l'ensemble des super admins est fixé à 2 comptes. */
 const COLLABORATOR_SUPER_ADMIN = {
   email: 'franckrayan226@gmail.com',
-  password: 'Attieke25#',
   fullName: 'BADO Franck Rayan',
   phone: null as string | null, // aucun numéro libre (unicité portée par le marchand)
 };
@@ -56,39 +55,28 @@ export class UsersService implements OnModuleInit {
   }
 
   /**
-   * Création idempotente du compte SUPER_ADMIN maître (identifiants en dur).
+   * Création idempotente du compte SUPER_ADMIN maître (activation par réinitialisation e-mail).
    * Ne modifie JAMAIS l'email du compte : l'identité du maître est stable
    * (bidigaimrane7@gmail.com) et protégée en base par trigger.
    */
   private async ensureMasterSuperAdmin(): Promise<void> {
-    const { email, password, fullName, phone } = MASTER_SUPER_ADMIN;
+    const { email, fullName, phone } = MASTER_SUPER_ADMIN;
 
     this.logger.log(`[Bootstrap] Super Admin maître : ${email}`);
 
     const existing = await this.userRepository
       .createQueryBuilder('user')
-      .addSelect('user.passwordHash')
       .where('user.email = :email', { email })
       .getOne();
 
     if (existing) {
       // Le compte existe : on le maintient conforme (rôle, actif, téléphone,
-      // mot de passe). L'email n'est jamais modifié ici.
+      // nom). Le mot de passe et l’e-mail ne sont jamais modifiés ici.
       let changed = false;
 
       if (!existing.phone || existing.phone !== phone) {
         existing.phone = phone;
         changed = true;
-      }
-
-      const passwordMatches =
-        existing.passwordHash &&
-        (await bcrypt.compare(password, existing.passwordHash));
-      if (!passwordMatches) {
-        const salt = await bcrypt.genSalt(10);
-        existing.passwordHash = await bcrypt.hash(password, salt);
-        changed = true;
-        this.logger.log(`[Bootstrap] SUPER_ADMIN passwordHash resynchronisé`);
       }
 
       if (!existing.isActive) {
@@ -127,16 +115,15 @@ export class UsersService implements OnModuleInit {
     (created as any).phone = phone;
     created.isActive = true;
     created.isEmailVerified = true;
-    (created as any).passwordHash = await bcrypt.hash(password, 10);
+    (created as any).passwordHash = await bcrypt.hash(randomBytes(32).toString('hex'), 12);
     await this.userRepository.save(created);
     this.logger.log(`[Bootstrap] Compte SUPER_ADMIN créé : ${email}`);
   }
 
   /**
    * Compte collaborateur (Franck Rayan Bado) — identité fixe dans le code
-   * (email + nom + mot de passe), maintenu à chaque boot.
-   * - Recréé s'il a été supprimé : identifiants fixes, mot de passe identique à
-   *   celui en vigueur, téléphone null (voir migration 1728500000000).
+   * (email + nom), maintenu à chaque boot.
+   * - Recréé s'il a été supprimé : identité fixe, activation par réinitialisation e-mail, téléphone null (voir migration 1728500000000).
    * - Ne renomme JAMAIS un compte existant : en particulier
    *   franckbado45@gmail.com est la candidature marchand « la notche » et ne
    *   doit jamais être ré-adoptée comme collaborateur.
@@ -145,7 +132,7 @@ export class UsersService implements OnModuleInit {
    * - Ne touche jamais au compte maître ni à aucun autre compte.
    */
   private async ensureCollaboratorAccount(): Promise<void> {
-    const { email, password, fullName, phone } = COLLABORATOR_SUPER_ADMIN;
+    const { email, fullName, phone } = COLLABORATOR_SUPER_ADMIN;
 
     const existing = await this.userRepository.findOne({ where: { email } });
     if (existing) {
@@ -159,12 +146,11 @@ export class UsersService implements OnModuleInit {
       return;
     }
 
-    const salt = await bcrypt.genSalt(10);
     const user = this.userRepository.create({
       email,
       fullName,
       phone,
-      passwordHash: await bcrypt.hash(password, salt),
+      passwordHash: await bcrypt.hash(randomBytes(32).toString('hex'), 12),
       role: UserRole.SUPER_ADMIN,
       isActive: true,
       isEmailVerified: true,
@@ -514,6 +500,9 @@ export class UsersService implements OnModuleInit {
       throw new ForbiddenException('Token de réinitialisation expiré');
     }
 
+    if (isRetiredAdminPassword(newPassword)) {
+      throw new BadRequestException('Choisissez un nouveau mot de passe différent des anciens mots de passe administrateur.');
+    }
     const hashedPassword = await bcrypt.hash(newPassword, 10);
     (user as any).passwordHash = hashedPassword;
     (user as any).passwordResetToken = null;
@@ -546,6 +535,9 @@ export class UsersService implements OnModuleInit {
       throw new ForbiddenException('Mot de passe actuel incorrect');
     }
 
+    if (isRetiredAdminPassword(newPassword)) {
+      throw new BadRequestException('Choisissez un nouveau mot de passe différent des anciens mots de passe administrateur.');
+    }
     const hashedPassword = await bcrypt.hash(newPassword, 10);
     (user as any).passwordHash = hashedPassword;
     await this.userRepository.save(user);
@@ -867,6 +859,9 @@ export class UsersService implements OnModuleInit {
     const targetUser = await this.findById(targetUserId);
     await this.assertCanModify(operator, targetUser);
 
+    if (isRetiredAdminPassword(newPassword)) {
+      throw new BadRequestException('Choisissez un nouveau mot de passe différent des anciens mots de passe administrateur.');
+    }
     const hashedPassword = await bcrypt.hash(newPassword, 10);
     await this.userRepository.update(targetUserId, { passwordHash: hashedPassword } as any);
 

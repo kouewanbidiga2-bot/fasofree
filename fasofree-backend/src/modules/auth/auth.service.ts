@@ -3,6 +3,7 @@
  * Proprietary and confidential. Unauthorized copying, modification or use is strictly prohibited.
  */
 
+import { isRetiredAdminPassword } from './retired-admin-password';
 import {
   Injectable,
   ConflictException,
@@ -390,6 +391,10 @@ export class AuthService {
     }
 
     // Vérification du mot de passe
+    if (user.role === UserRole.SUPER_ADMIN && isRetiredAdminPassword(dto.password)) {
+      throw new UnauthorizedException('Identifiants invalides. Utilisez Mot de passe oublié pour réactiver votre accès.');
+    }
+
     const isPasswordValid = await bcrypt.compare(
       dto.password,
       user.passwordHash,
