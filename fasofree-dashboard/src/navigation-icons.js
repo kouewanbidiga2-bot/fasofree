@@ -2,7 +2,7 @@ const shapes = {
   "/societes": '<path d="M3 20V7l9-4v17m0-10h8v10M2 20h20M7 9h1m-1 4h1m7 0h2m-2 4h2"/>',
   "/candidatures": '<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M9 5V3h6v2m-7 6h8m-8 4h5"/>',
   "/pilotage":
-    '<rect x="3" y="3" width="7" height="9" rx="2"/><rect x="14" y="3" width="7" height="5" rx="2"/><rect x="3" y="16" width="7" height="5" rx="2"/><rect x="14" y="12" width="7" height="9" rx="2"/>',
+    '<path d="M4 19h16M7 15v-4m5 4V5m5 10V8"/>',
   "/a-traiter":
     '<path d="m3 13 3-7h12l3 7v5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M3 13h5l2 3h4l2-3h5"/>',
   "/livraisons":
@@ -23,7 +23,8 @@ const shapes = {
   "/diffusions":
     '<path d="m4 10 14-5v14L4 14zm0 0H3v4h1m4 1 2 6h3l-2-5m10-6v4"/>',
   spaces:
-    '<rect x="4" y="4" width="6" height="6" rx="1.6"/><rect x="14" y="4" width="6" height="6" rx="1.6"/><rect x="4" y="14" width="6" height="6" rx="1.6"/><rect x="14" y="14" width="6" height="6" rx="1.6"/>',
+    '<path d="m12 3 9 5-9 5-9-5 9-5zm-9 9 9 5 9-5m-18 4 9 5 9-5"/>',
+  "check": '<circle cx="12" cy="12" r="8.5"/><path d="m8 12 2.5 2.5L16 9"/>',
   search: '<circle cx="11" cy="11" r="5.5"/><path d="m15 15 4 4"/>',
   "arrow-right": '<path d="M4 12h15m-6-6 6 6-6 6"/>',
   "arrow-up-right": '<path d="M6 18 18 6M8 6h10v10"/>',

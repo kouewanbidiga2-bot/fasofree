@@ -571,7 +571,7 @@ export class DashboardService implements OnModuleInit {
             COUNT(*)::int AS created,
             COUNT(*) FILTER (WHERE o.status IN ('COMPLETED','DELIVERED'))::int AS completed,
             COUNT(*) FILTER (WHERE o.status = 'CANCELLED')::int AS cancelled,
-            COUNT(*) FILTER (WHERE o.status = 'PAYMENT_FAILED')::int AS failed
+            COUNT(*) FILTER (WHERE o.status = 'FAILED')::int AS failed
           FROM orders o CROSS JOIN period p
           WHERE o."orderType" = 'P2P_DELIVERY'
             AND o."createdAt" >= p.today - interval '13 days'

@@ -164,8 +164,8 @@ export function renderPilotage({
         ${navigationIcon("arrow-right")}
       </a>
       <dl class="today-figures" aria-label="Chiffres du jour">
-        <div><dt>Courses terminées</dt><dd>${number(data.done)}</dd></div>
-        <div><dt><a data-nav href="/finance">Encaissements ${navigationIcon("arrow-up-right")}</a></dt><dd>${money(data.collected)}</dd></div>
+        <div><dt>${navigationIcon("check")} Courses terminées</dt><dd>${number(data.done)}</dd></div>
+        <div><dt><a data-nav href="/finance">${navigationIcon("/finance")} Encaissements ${navigationIcon("arrow-up-right")}</a></dt><dd>${money(data.collected)}</dd></div>
       </dl>
       <nav class="dispatch-links" aria-label="Accès opérationnels">
         <a class="dispatch-link dispatch-deliveries" data-nav href="/livraisons">
