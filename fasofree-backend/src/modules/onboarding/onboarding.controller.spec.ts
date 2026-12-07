@@ -38,7 +38,8 @@ describe('OnboardingController — approve (corps optionnel)', () => {
 
     app = moduleRef.createNestApplication();
     // Pas de pipe global ici : on exerce uniquement le pipe local du controller.
-    await app.init();
+    // Un vrai écoute sur un port éphémère est requis par supertest sur Node 22+.
+    await app.listen(0);
   });
 
   afterAll(async () => {
