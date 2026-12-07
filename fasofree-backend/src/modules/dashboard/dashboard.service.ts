@@ -21,6 +21,7 @@ import {
 } from '../dispatch/delivery-rules';
 import { GeoDispatchService } from '../orders/dispatch.service';
 import { EmailService } from '../notifications/email.service';
+import { NotificationStoreService } from '../notifications/notification-store.service';
 import { Order } from '../orders/entities/order.entity';
 import { User } from '../users/entities/user.entity';
 import { UserRole } from '../users/entities/user-role.enum';
@@ -73,6 +74,7 @@ export class DashboardService implements OnModuleInit {
     private readonly email: EmailService,
     private readonly dispatch: DispatchService,
     private readonly geo: GeoDispatchService,
+    private readonly notificationStore: NotificationStoreService,
   ) {}
 
   async onModuleInit() {
@@ -843,8 +845,8 @@ export class DashboardService implements OnModuleInit {
     }
   }
 
-  private publish(id: string) {
-    return this.db.transaction(async (tx) => {
+  private async publish(id: string) {
+    const delivery = await this.db.transaction(async (tx) => {
       const [row] = await tx.query(
         `SELECT * FROM dashboard_broadcasts WHERE id = $1 AND "sentAt" IS NULL AND "cancelledAt" IS NULL
         AND "scheduledAt" <= NOW() FOR UPDATE SKIP LOCKED`,
@@ -868,17 +870,28 @@ export class DashboardService implements OnModuleInit {
         );
         return;
       }
-      const [result] = await tx.query(
-        `WITH inserted AS (
-        INSERT INTO notifications ("userId",type,title,body,"actionUrl")
+      const recipients: { userId: string }[] = await tx.query(
+        `INSERT INTO notifications ("userId",type,title,body,"actionUrl")
           SELECT u.id,'SYSTEM',$4,$5,$6 FROM users u WHERE ${this.recipientSql}
-        RETURNING id ) SELECT COUNT(*)::int AS count FROM inserted`,
+        RETURNING "userId"`,
         [...this.recipientFilter(row), row.title, row.body, row.path],
       );
       await tx.query(
         'UPDATE dashboard_broadcasts SET "sentAt" = NOW(), recipients = $2 WHERE id = $1',
-        [id, result.count],
+        [id, recipients.length],
       );
+      return { app: row.app, title: row.title, body: row.body, path: row.path, recipients };
     });
+
+    if (!delivery?.recipients.length || delivery.app !== 'client') return;
+    // A notification must be readable when the device receives the push.
+    for (let offset = 0; offset < delivery.recipients.length; offset += 100) {
+      await this.notificationStore.pushToUsers(
+        delivery.recipients.slice(offset, offset + 100).map(({ userId }) => userId),
+        delivery.title,
+        delivery.body,
+        { type: 'IN_APP_NOTIFICATION', actionUrl: delivery.path || '/' },
+      );
+    }
   }
 }
