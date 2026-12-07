@@ -1,0 +1,212 @@
+:root {
+  --ink: #171a1e;
+  --muted: #555d69;
+  --paper: #fff;
+  --line: #dce2ed;
+  --lime: #c2fa68;
+  --workspace-blue: #2458b8;
+  --workspace-bg: #e7ecf5;
+  background: var(--workspace-bg);
+}
+
+.frame {
+  background: #f5f7fb;
+}
+
+.top {
+  background: white;
+  border: 1px solid #e0e6f1;
+  border-radius: 28px;
+  padding: 0.55rem 0.85rem;
+}
+.top .btn.secondary {
+  background: #edf2fb;
+  border-color: transparent;
+}
+.quick-search {
+  background: #edf2fb;
+  border-color: transparent;
+}
+.quick-search button {
+  background: var(--workspace-blue);
+}
+.brand-mark {
+  background: #baf65d;
+}
+
+.queue-masthead, .overview-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.8rem;
+  padding: clamp(1rem, 3vw, 2rem);
+  margin-bottom: 1rem;
+  background: var(--lime);
+  border-radius: 25px 25px 8px 25px;
+  color: #172117;
+}
+.queue-masthead h1, .overview-title h1 {
+  margin: 0;
+  font-size: clamp(2.3rem, 5vw, 4.4rem);
+  font-weight: 620;
+  line-height: 1;
+  letter-spacing: -0.065em;
+}
+.queue-masthead p {
+  margin: 0.45rem 0 0;
+  color: #30422b;
+}
+.queue-meter {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.55rem 0.85rem;
+  background: #171c18;
+  color: white;
+  border-radius: 20px;
+}
+.queue-meter > span {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  background: #c2fa68;
+  color: #172117;
+  border-radius: 50%;
+}
+.queue-meter small, .queue-meter strong {
+  display: block;
+  white-space: nowrap;
+}
+.queue-meter small {
+  color: #d3ded1;
+}
+.queue-meter strong {
+  font-size: 1.45rem;
+  line-height: 1.1;
+  font-weight: 570;
+}
+.queue-applications {
+  margin-bottom: 1rem;
+}
+.queue-applications a {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  min-height: 44px;
+  padding: 0.45rem 0.8rem;
+  border-radius: 999px;
+  background: #e3edff;
+  color: #164b9d;
+  text-decoration: none;
+  font-weight: 650;
+}
+.queue-applications a:hover {
+  background: #d7e5ff;
+}
+.deliveries-workspace .panel {
+  border-radius: 22px;
+}
+.delivery-list #order-list {
+  display: grid;
+  gap: 0.48rem;
+  padding: 0.65rem;
+}
+.delivery-list .delivery-ticket {
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.6rem;
+  border: 1px solid transparent;
+  border-radius: 12px;
+  background: #f1f5fd;
+  padding: 0.58rem;
+}
+.delivery-list .delivery-ticket:hover,
+.delivery-list .delivery-ticket[aria-pressed="true"] {
+  background: #e2edff;
+  border-color: #b5cdf6;
+}
+.delivery-ticket-icon {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  color: #1b52a7;
+  background: #deeaff;
+}
+.delivery-ticket-route small {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.delivery-ticket .pill {
+  white-space: normal;
+}
+.pilotage-switch button[aria-pressed="true"]::after {
+  background: var(--workspace-blue);
+}
+.pilotage .dispatch-link {
+  border-radius: 19px;
+}
+.pilotage .dispatch-finance-art {
+  background: #e4edff;
+  color: #164b9d;
+}
+
+@media (min-width: 691px) {
+  .rail {
+    background: var(--workspace-blue);
+    color: white;
+    border: 0;
+    border-radius: 0 30px 30px 0;
+  }
+  .rail nav a, .rail .account small {
+    color: #fff;
+  }
+  .rail nav a:hover {
+    background: #1b4b9f;
+  }
+  .rail nav a[aria-current="page"] {
+    background: #fff;
+    color: #1d4e9b;
+    border-radius: 20px;
+  }
+  .rail .account {
+    border-color: #ffffff55;
+  }
+  .rail .account button {
+    background: #fff;
+  }
+}
+
+@media (max-width: 690px) {
+  .main .top {
+    border-radius: 18px;
+  }
+  .mobile-navigation {
+    background: #194b9e;
+    border-color: #315fae;
+  }
+  .mobile-navigation [aria-current="page"] {
+    background: var(--lime);
+    color: #172117;
+  }
+  .queue-masthead, .overview-title {
+    flex-wrap: wrap;
+    border-radius: 19px 19px 6px 19px;
+  }
+  .queue-meter {
+    border-radius: 14px;
+  }
+}
+
+@media (max-width: 365px) {
+  .delivery-list .delivery-ticket {
+    grid-template-columns: 32px minmax(0, 1fr);
+  }
+  .delivery-ticket > :last-child {
+    grid-column: 2;
+    justify-self: start;
+  }
+}

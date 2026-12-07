@@ -29,6 +29,12 @@ const shapes = {
   "arrow-right": '<path d="M4 12h15m-6-6 6 6-6 6"/>',
   "arrow-up-right": '<path d="M6 18 18 6M8 6h10v10"/>',
   close: '<path d="m7 7 10 10M17 7 7 17"/>',
+  folder:
+    '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
+  sound:
+    '<path d="M4 9h3l4-3v12l-4-3H4z"/><path d="M15 9a4 4 0 0 1 0 6m2.4-8.4a7.5 7.5 0 0 1 0 10.8"/>',
+  grid: '<rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/>',
+  info: '<circle cx="12" cy="12" r="8.5"/><path d="M12 11v5m0-8h.01"/>',
 };
 
 export function navigationIcon(key) {

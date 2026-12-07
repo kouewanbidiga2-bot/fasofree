@@ -37,7 +37,14 @@ textarea {
   letter-spacing: -0.024em;
 }
 .pilotage {
-  max-width: 1120px;
+  max-width: 1240px;
+  margin-inline: auto;
+}
+.pilotage-access h2 {
+  margin: 0 0 0.65rem;
+  font-size: 1.15rem;
+  font-weight: 650;
+  letter-spacing: -0.02em;
 }
 .overview-title {
   display: flex;
@@ -190,7 +197,7 @@ textarea {
 }
 .dispatch-links {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 0.85rem;
 }
 .dispatch-link {
@@ -199,7 +206,7 @@ textarea {
   min-width: 0;
   min-height: 146px;
   border: 1px solid var(--line);
-  border-radius: 12px;
+  border-radius: 8px 20px 8px 8px;
   overflow: hidden;
   background: var(--paper);
   text-decoration: none;
@@ -267,6 +274,29 @@ textarea {
 }
 .dispatch-drivers img {
   object-position: right center;
+}
+.dispatch-finance-art {
+  display: grid;
+  place-items: center;
+  background: #dce5ca;
+  color: #29341e;
+}
+.dispatch-finance-art svg {
+  width: 42px;
+  height: 42px;
+  padding: 9px;
+  border: 1px solid #aebc9a;
+  border-radius: 50%;
+}
+@media (min-width: 691px) {
+  .rail {
+    background: #e3e8df;
+    border-right-color: #cfd6ca;
+  }
+  .rail nav a[aria-current="page"] {
+    background: #d8e9ab;
+    color: #263319;
+  }
 }
 .trend-totals dd,
 .trend-axis,
@@ -656,6 +686,13 @@ textarea {
   }
   .dispatch-links {
     gap: 0.65rem;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .dispatch-link.dispatch-finance {
+    grid-column: 1 / -1;
+    grid-template-columns: 54px minmax(0, 1fr);
+    grid-template-rows: minmax(58px, auto);
+    min-height: 0;
   }
   .dispatch-link {
     grid-template-columns: minmax(0, 1fr);
@@ -673,6 +710,11 @@ textarea {
   .dispatch-art {
     grid-column: 1;
     grid-row: 1;
+  }
+  .dispatch-finance .dispatch-caption {
+    grid-column: 2;
+    grid-row: 1;
+    align-items: center;
   }
   .dispatch-drivers img {
     object-fit: contain;

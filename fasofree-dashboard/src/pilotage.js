@@ -1,5 +1,11 @@
 import { navigationIcon } from "./navigation-icons.js";
 
+const folderArt = () => `<svg viewBox="0 0 96 74" aria-hidden="true" focusable="false">
+      <path class="folder-back" d="M6 20V12a6 6 0 0 1 6-6h21l6 8h45a6 6 0 0 1 6 6v42a6 6 0 0 1-6 6H12a6 6 0 0 1-6-6V20Z"/>
+      <rect class="folder-sheet" x="30" y="16" width="42" height="30" rx="3"/>
+      <path class="folder-front" d="M6 30h84v30a6 6 0 0 1-6 6H12a6 6 0 0 1-6-6V30Z"/>
+    </svg>`;
+
 const shortDay = new Intl.DateTimeFormat("fr-FR", {
   day: "numeric",
   month: "short",
@@ -137,51 +143,67 @@ export function renderPilotage({
     1,
     ...coverage.map((row) => numeric(row.courses)),
   );
-  const recentRows = rows?.slice(0, 5) || [];
+  const recentRows = rows?.slice(0, 6) || [];
   const recentTable = recentRows.length
     ? `<div class="board-table"><table class="data-table">
-    <thead><tr><th scope="col">Référence et trajet</th><th scope="col">Statut</th><th scope="col">Créée le</th></tr></thead>
+    <thead><tr><th scope="col">Référence</th><th scope="col">Itinéraire</th><th scope="col">Statut</th><th scope="col">Créée le</th></tr></thead>
     <tbody>${recentRows
       .map((row) => {
         const reference = row.reference || row.id;
         const route = [row.pickup, row.destination].filter(Boolean).join(" → ");
-        return `<tr><th scope="row"><a class="work-reference" data-nav href="/livraisons?q=${encodeURIComponent(reference)}&amp;order=${encodeURIComponent(row.id)}">${esc(reference)}</a>${route ? `<small title="${esc(route)}">${esc(route)}</small>` : ""}</th>
-        <td><span class="pill${row.alert ? " hot" : ""}">${esc(alerts[row.alert] || status[row.status] || row.status)}</span></td><td>${date(row.createdAt)}</td></tr>`;
+        return `<tr><th scope="row"><span class="file-cell"><span class="file-icon">${navigationIcon("/livraisons")}</span><a class="work-reference" data-nav href="/livraisons?q=${encodeURIComponent(reference)}&amp;order=${encodeURIComponent(row.id)}">${esc(reference)}</a></span></th>
+        <td>${route ? `<span class="data-route" title="${esc(route)}">${esc(route)}</span>` : "—"}</td>
+        <td><span class="pill${row.alert ? " hot" : ""}">${esc(alerts[row.alert] || status[row.status] || row.status)}</span></td><td class="data-date">${date(row.createdAt)}</td></tr>`;
       })
       .join("")}</tbody></table></div>`
     : empty(rows ? "Aucune livraison." : "Liste des livraisons indisponible.");
   return `<div class="pilotage">
-    <header class="overview-title"><h1>Pilotage</h1><time>${esc(today)}</time></header>
-    <div class="pilotage-switch" role="group" aria-label="Vue du pilotage">
-      <button type="button" data-pilotage-view="today" aria-controls="pilotage-today" aria-pressed="true">Aujourd’hui</button>
-      <button type="button" data-pilotage-view="analytics" aria-controls="pilotage-analytics" aria-pressed="false">Analyses</button>
-    </div>
+    <header class="drive-heading">
+      <div>
+        <h1><span class="title-badge">${navigationIcon("folder")}</span>Pilotage</h1>
+        <p class="drive-sub">${esc(today)} · Ouagadougou</p>
+      </div>
+      <div class="view-switch" role="group" aria-label="Vue du pilotage">
+        <button type="button" data-pilotage-view="today" aria-controls="pilotage-today" aria-pressed="true">Aujourd’hui</button>
+        <button type="button" data-pilotage-view="analytics" aria-controls="pilotage-analytics" aria-pressed="false">Analyses</button>
+      </div>
+    </header>
     <div class="pilotage-today" id="pilotage-today">
-      <a class="attention-strip${priority ? " has-priority" : ""}" data-nav href="/a-traiter">
-        <span class="attention-icon">${navigationIcon("/a-traiter")}</span>
-        <span class="attention-copy"><strong>À traiter</strong><small>${esc(queueSummary)}</small></span>
-        ${queue ? `<span class="attention-count" aria-label="${queueCount} dossiers">${queueCount}</span>` : ""}
-        ${navigationIcon("arrow-right")}
-      </a>
-      <dl class="today-figures" aria-label="Chiffres du jour">
-        <div><dt>${navigationIcon("check")} Courses terminées</dt><dd>${number(data.done)}</dd></div>
-        <div><dt><a data-nav href="/finance">${navigationIcon("/finance")} Encaissements ${navigationIcon("arrow-up-right")}</a></dt><dd>${money(data.collected)}</dd></div>
-      </dl>
-      <nav class="dispatch-links" aria-label="Accès opérationnels">
-        <a class="dispatch-link dispatch-deliveries" data-nav href="/livraisons">
-          <div class="dispatch-art"><img src="/pilotage-livraisons.webp" width="480" height="320" alt="" decoding="async"></div>
-          <div class="dispatch-caption"><div><strong>Livraisons</strong><small>Rechercher et suivre une course</small></div>${navigationIcon("arrow-right")}</div>
-        </a>
-        <a class="dispatch-link dispatch-drivers" data-nav href="/livreurs">
-          <div class="dispatch-art"><img src="/pilotage-livreur.webp" width="500" height="344" alt="" decoding="async"></div>
-          <div class="dispatch-caption"><div><strong>Carte des livreurs</strong><small>Voir les positions</small></div>${navigationIcon("arrow-right")}</div>
-        </a>
-      </nav>
-      <details class="recent-deliveries">
-        <summary>Dernières livraisons</summary>
+      <section aria-labelledby="pilotage-access-title">
+        <div class="section-label"><h2 id="pilotage-access-title">Accès rapides</h2>
+          <a class="section-link" data-nav href="/livraisons">Tout voir ${navigationIcon("arrow-up-right")}</a></div>
+        <div class="quick-grid">
+          <a class="quick-card quick-card--primary" data-nav href="/a-traiter">
+            <span class="quick-card-title">À traiter</span>
+            <span class="quick-card-go">${navigationIcon("arrow-up-right")}</span>
+            <span class="quick-card-figure">${folderArt()}</span>
+            <span class="quick-card-caption"><span>${esc(queueSummary)}</span><strong>${queue ? queueCount : "—"}</strong></span>
+          </a>
+          <a class="quick-card" data-nav href="/livraisons">
+            <span class="quick-card-title">Livraisons</span>
+            <span class="quick-card-go">${navigationIcon("arrow-up-right")}</span>
+            <span class="quick-card-figure">${folderArt()}</span>
+            <span class="quick-card-caption"><span>Terminées aujourd’hui</span><strong>${number(data.done)}</strong></span>
+          </a>
+          <a class="quick-card" data-nav href="/finance">
+            <span class="quick-card-title">Encaissements</span>
+            <span class="quick-card-go">${navigationIcon("arrow-up-right")}</span>
+            <span class="quick-card-figure">${folderArt()}</span>
+            <span class="quick-card-caption"><span>Paiements du jour</span><strong>${money(data.collected)}</strong></span>
+          </a>
+          <a class="quick-card" data-nav href="/livreurs">
+            <span class="quick-card-title">Livreurs</span>
+            <span class="quick-card-go">${navigationIcon("arrow-up-right")}</span>
+            <span class="quick-card-figure">${folderArt()}</span>
+            <span class="quick-card-caption"><span>Disponibilité</span><strong>Carte</strong></span>
+          </a>
+        </div>
+      </section>
+      <section class="files-section" aria-labelledby="pilotage-files-title">
+        <header class="files-head"><h2 id="pilotage-files-title">Toutes les livraisons</h2>
+          <a data-nav href="/livraisons">Tout voir ${navigationIcon("arrow-up-right")}</a></header>
         ${recentTable}
-        <div class="recent-footer"><a class="section-link" data-nav href="/livraisons">Toutes les courses ${navigationIcon("arrow-up-right")}</a></div>
-      </details>
+      </section>
     </div>
     <section id="pilotage-analytics" class="analytics-section" aria-labelledby="analytics-title" hidden><header class="analytics-toolbar">
       <div><h2 id="analytics-title">Analyse des livraisons</h2><p id="analytics-range"></p></div>

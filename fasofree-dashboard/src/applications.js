@@ -1,4 +1,3 @@
-import './applications.css';
 
 const statuses = {
   PENDING_APPROVAL: 'Pièces à vérifier', KYC_APPROVED: 'Décision à prendre',
