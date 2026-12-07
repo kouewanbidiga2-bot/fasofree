@@ -5,7 +5,7 @@
 
 import { Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, In } from 'typeorm';
+import { EntityManager, Repository, In } from 'typeorm';
 import { DeliveryAgency } from '../dispatch/entities/delivery-agency.entity';
 import { User } from '../users/entities/user.entity';
 import { UserRole } from '../users/entities/user-role.enum';
@@ -59,8 +59,9 @@ export class AgenciesService {
     return this.agencyRepository.find({ order: { createdAt: 'DESC' } });
   }
 
-  async create(dto: CreateAgencyDto): Promise<DeliveryAgency> {
-    const agency = this.agencyRepository.create({
+  async create(dto: CreateAgencyDto, manager?: EntityManager): Promise<DeliveryAgency> {
+    const repository = manager?.getRepository(DeliveryAgency) ?? this.agencyRepository;
+    const agency = repository.create({
       name: dto.name,
       phone: dto.phone ?? null,
       email: dto.email ?? null,
@@ -77,7 +78,7 @@ export class AgenciesService {
       isActive: dto.isActive ?? true,
       userId: dto.userId ?? null,
     });
-    const saved = await this.agencyRepository.save(agency);
+    const saved = await repository.save(agency);
     this.logger.log(`[Agencies] Agence "${saved.name}" créée (${saved.id})`);
     return saved;
   }

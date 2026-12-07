@@ -14,10 +14,11 @@ import { PromotionsModule } from '../promotions/promotions.module';
 import { AgenciesModule } from '../agencies/agencies.module';
 import { OnboardingService } from './onboarding.service';
 import { OnboardingController } from './onboarding.controller';
+import { DriverApplicationNote } from './driver-application-note.entity';
 
 @Module({
   imports: [
-    TypeOrmModule.forFeature([User]),
+    TypeOrmModule.forFeature([User, DriverApplicationNote]),
     BusinessesModule,
     WalletModule,
     NotificationsModule,

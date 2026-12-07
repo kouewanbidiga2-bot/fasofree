@@ -6,34 +6,22 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { OnEvent } from '@nestjs/event-emitter';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
-import { Order } from '../orders/entities/order.entity';
+import { Cron } from '@nestjs/schedule';
+import { IsNull, Repository } from 'typeorm';
+import { Order, OrderStatus, OrderType } from '../orders/entities/order.entity';
 import { WalletService } from '../wallets/wallet.service';
-import { UserRole } from '../wallets/entities/wallet.entity';
-import { TransactionReason } from '../wallets/entities/wallet-transaction.entity';
+import { UserRole, Wallet } from '../wallets/entities/wallet.entity';
+import { TransactionReason, TransactionStatus, TransactionType, WalletTransaction } from '../wallets/entities/wallet-transaction.entity';
 import { ReceiptsService } from '../receipts/receipts.service';
+import { User } from '../users/entities/user.entity';
 
 // Legacy : ancien modèle (Pass Journée 500 FCFA + 1%), conservé pour les
 // historiques de wallet déjà écrits — plus jamais prélevé.
 export const DAILY_PASS_FEE_AMOUNT = 500; // FCFA
 export const DRIVER_MICRO_COMMISSION_RATE = 0.01;
 
-/**
- * 🏍️ Commission plateforme prélevée AU LIVREUR, par course livrée.
- * 125 FCFA sur le gain de la course, plafonnés à 500 FCFA par jour :
- * - aucune avance à sortir avant d'avoir gagné (l'ancien Pass Journée débitait
- *   500 FCFA dès la 1ère course, ce qui pénalisait les nouveaux livreurs) ;
- * - le livreur ne paie jamais plus qu'un Pass Journée sur une journée chargée ;
- * - un montant fixe, lisible et prévisible, donc facile à expliquer et à accepter.
- */
-export const DRIVER_COURSE_COMMISSION_AMOUNT = 125; // FCFA / course livrée
-export const DRIVER_PLATFORM_FEE_DAILY_CAP = 500; // FCFA / livreur / jour
-/**
- * Garde-fou anti-abus sur les petites courses : la commission ne peut jamais
- * dépasser 10 % du prix de livraison. Sur une course à 1 000 FCFA, elle tombe
- * donc à 100 FCFA au lieu de 125 — le livreur garde toujours l'essentiel.
- */
-export const DRIVER_COMMISSION_MAX_RATE = 0.1;
+// Commission de Koliwa sur le prix de la livraison, arrondie au franc CFA.
+export const DRIVER_COMMISSION_RATE = 0.10;
 
 @Injectable()
 export class DriverFinancialService {
@@ -46,14 +34,100 @@ export class DriverFinancialService {
     private readonly orderRepository: Repository<Order>,
   ) {}
 
+  @Cron('*/30 * * * * *', { waitForCompletion: true })
+  async resumeParcelSettlements(): Promise<void> {
+    const pending = await this.orderRepository.createQueryBuilder('o')
+      .select('o.id', 'id')
+      .where('o."driverSettlementPendingAt" IS NOT NULL')
+      .orderBy('o."driverSettlementPendingAt"', 'ASC')
+      .addOrderBy('o.id', 'ASC')
+      .limit(30)
+      .getRawMany<{ id: string }>();
+    for (const { id } of pending) {
+      await this.tryParcelSettlement(id);
+    }
+  }
+
+  private async tryParcelSettlement(id: string): Promise<void> {
+    try {
+      await this.settleParcel(id);
+    } catch (error) {
+      this.logger.error(`[Driver Settlement] Échec du règlement du colis ${id}: ${error instanceof Error ? error.message : 'erreur inconnue'}`);
+    }
+  }
+
+  private async settleParcel(id: string): Promise<void> {
+    await this.orderRepository.manager.transaction(async (manager) => {
+      const order = await manager.createQueryBuilder(Order, 'o')
+        .addSelect('o.driverSettlementPendingAt')
+        .where('o.id = :id', { id })
+        .setLock('pessimistic_write')
+        .getOne();
+      if (!order?.driverSettlementPendingAt || order.status !== OrderStatus.COMPLETED ||
+        order.orderType !== OrderType.P2P_DELIVERY || !order.driverId) return;
+
+      const { driverId } = order;
+      const earnings = Number(order.deliveryFee);
+      if (!Number.isFinite(earnings) || earnings < 0) throw new Error('Gain colis invalide.');
+      if (earnings === 0) {
+        await manager.update(Order, id, { driverCommissionAmount: 0, driverSettlementPendingAt: null });
+        return;
+      }
+
+      // Sérialise aussi la création du portefeuille lors de la première course.
+      await manager.findOneOrFail(User, { where: { id: driverId }, lock: { mode: 'pessimistic_write' } });
+      const wallet = await manager.findOne(Wallet, {
+        where: { userId: driverId, userRole: UserRole.DRIVER, branchId: IsNull() },
+        lock: { mode: 'pessimistic_write' },
+        order: { createdAt: 'ASC', id: 'ASC' },
+      }) ?? await manager.save(manager.create(Wallet, {
+        userId: driverId, userRole: UserRole.DRIVER, branchId: null,
+      }));
+
+      const ledgerEntry = {
+        walletId: wallet.id, reference: id, status: TransactionStatus.COMPLETED,
+      };
+      // Une ancienne version pouvait créditer ce colis dès la remise signalée.
+      const existing = await manager.findOneBy(WalletTransaction, {
+        ...ledgerEntry, reason: TransactionReason.DELIVERY_FEE,
+      });
+      if (existing) {
+        await manager.update(Order, id, { driverSettlementPendingAt: null });
+        return;
+      }
+
+      const commission = Math.round(earnings * DRIVER_COMMISSION_RATE);
+      const grossBalance = Number(wallet.balance) + earnings;
+      wallet.balance = grossBalance - commission;
+      wallet.availableBalance = Number(wallet.availableBalance) + earnings - commission;
+      await manager.save(wallet);
+      await manager.insert(WalletTransaction, {
+        ...ledgerEntry, type: TransactionType.CREDIT, reason: TransactionReason.DELIVERY_FEE,
+        amount: earnings, balanceAfter: grossBalance, description: `Gain course #${id.slice(-8)}`,
+      });
+      if (commission > 0) {
+        await manager.insert(WalletTransaction, {
+          ...ledgerEntry, type: TransactionType.DEBIT, reason: TransactionReason.COMMISSION,
+          amount: commission, balanceAfter: wallet.balance, description: 'Commission livraison Koliwa',
+        });
+      }
+      await this.receiptsService.createDriverOrderReceipt(order, driverId, earnings, manager);
+      await manager.update(Order, id, { driverCommissionAmount: commission, driverSettlementPendingAt: null });
+    });
+  }
+
   /**
    * 🛵 Settlement livreur à la livraison :
    * 1. Crédite le gain de la course (deliveryFee)
-   * 2. Prélève la commission plateforme (125 FCFA), plafonnée à 500 FCFA/jour,
+   * 2. Prélève la commission Koliwa de 10 %,
    *    directement sur le gain qui vient d'être crédité
    */
   @OnEvent('order.delivered')
   async handleOrderDelivered(order: Order): Promise<void> {
+    if (order.orderType === OrderType.P2P_DELIVERY) {
+      await this.tryParcelSettlement(order.id);
+      return;
+    }
     try {
       if (!order.driverId) {
         return; // PICKUP / DINE_IN : aucun livreur assigné
@@ -96,22 +170,7 @@ export class DriverFinancialService {
         );
       }
 
-      // 2. Commission plateforme : 125 FCFA sur cette course, dans la limite des
-      //    500 FCFA déjà prélevés aujourd'hui. Pas d'avance, pas de blocage :
-      //    le prélèvement porte sur le gain qui vient d'être crédité.
-      const chargedToday =
-        await this.walletService.getDriverPlatformFeesChargedToday(driverId);
-      const commission =
-        earnings > 0
-          ? Math.max(
-              0,
-              Math.min(
-                DRIVER_COURSE_COMMISSION_AMOUNT,
-                Math.round(earnings * DRIVER_COMMISSION_MAX_RATE),
-                DRIVER_PLATFORM_FEE_DAILY_CAP - chargedToday,
-              ),
-            )
-          : 0;
+      const commission = Math.round(Math.max(0, earnings) * DRIVER_COMMISSION_RATE);
 
       if (commission > 0) {
         // Dette autorisée : si le livreur a déjà retiré ses gains, la commission
@@ -122,20 +181,20 @@ export class DriverFinancialService {
           commission,
           TransactionReason.COMMISSION,
           orderId,
-          `Commission Koliwa ${commission} FCFA (${DRIVER_COURSE_COMMISSION_AMOUNT} FCFA/course, plafond ${DRIVER_PLATFORM_FEE_DAILY_CAP} FCFA/jour)`,
+          `Commission Koliwa ${commission} FCFA`,
         );
         await this.orderRepository.update(orderId, {
           driverCommissionAmount: commission,
         });
         this.logger.log(
-          `[Commission] ${commission} FCFA prélevés sur la course #${orderId} — cumul du jour ${chargedToday + commission}/${DRIVER_PLATFORM_FEE_DAILY_CAP} FCFA`,
+          `[Commission] ${commission} FCFA prélevés sur la course #${orderId}`,
         );
       } else {
         await this.orderRepository.update(orderId, {
           driverCommissionAmount: 0,
         });
         this.logger.log(
-          `[Commission] Plafond journalier atteint pour ${driverId} — course #${orderId} sans commission`,
+          `[Commission] Course #${orderId} sans commission`,
         );
       }
     } catch (error) {

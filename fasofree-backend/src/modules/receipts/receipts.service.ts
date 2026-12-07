@@ -5,7 +5,7 @@
 
 import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { EntityManager, Repository } from 'typeorm';
 import { Receipt, ReceiptType, ReceiptStatus } from './entities/receipt.entity';
 import { Order } from '../orders/entities/order.entity';
 
@@ -28,14 +28,14 @@ export class ReceiptsService {
   ) {}
 
   /** Génère un numéro de reçu lisible : RC-YYYYMMDD-XXXX */
-  private async nextReceiptNumber(): Promise<string> {
+  private async nextReceiptNumber(repository = this.receiptsRepo): Promise<string> {
     const today = new Date();
     const date = today.toISOString().slice(0, 10).replace(/-/g, '');
     const prefix = `RC-${date}-`;
 
     // ✅ FIX #29 : Boucle avec retry pour gérer les concurrences
     for (let attempt = 0; attempt < 10; attempt++) {
-      const todayCount = await this.receiptsRepo
+      const todayCount = await repository
         .createQueryBuilder('r')
         .where('r.receiptNumber LIKE :prefix', { prefix: `${prefix}%` })
         .getCount();
@@ -43,7 +43,7 @@ export class ReceiptsService {
       const seq = String(todayCount + 1 + attempt).padStart(4, '0');
       const number = `${prefix}${seq}`;
 
-      const exists = await this.receiptsRepo.findOne({
+      const exists = await repository.findOne({
         where: { receiptNumber: number },
       });
       if (!exists) return number;
@@ -53,10 +53,10 @@ export class ReceiptsService {
     return `${prefix}${Date.now().toString().slice(-4)}`;
   }
 
-  private async persist(data: Partial<Receipt>): Promise<Receipt> {
-    const receiptNumber = await this.nextReceiptNumber();
-    const receipt = this.receiptsRepo.create({ ...data, receiptNumber });
-    return this.receiptsRepo.save(receipt);
+  private async persist(data: Partial<Receipt>, repository = this.receiptsRepo): Promise<Receipt> {
+    const receiptNumber = await this.nextReceiptNumber(repository);
+    const receipt = repository.create({ ...data, receiptNumber });
+    return repository.save(receipt);
   }
 
   /** 🧾 Reçu de recharge wallet (client) */
@@ -113,6 +113,7 @@ export class ReceiptsService {
     order: Order,
     driverUserId: string,
     amount: number,
+    manager?: EntityManager,
   ): Promise<Receipt> {
     return this.persist({
       type: ReceiptType.DELIVERY_FEE,
@@ -124,7 +125,7 @@ export class ReceiptsService {
       clientUserId: order.clientId,
       businessId: order.businessId,
       orderId: order.id,
-    });
+    }, manager?.getRepository(Receipt));
   }
 
   /** Retrouver ses reçus (client OU marchand OU livreur) */

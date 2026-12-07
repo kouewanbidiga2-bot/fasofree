@@ -10,6 +10,7 @@ import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import helmet from 'helmet';
 import { writeFileSync } from 'fs';
 import { join } from 'path';
+import type { NextFunction, Request, Response } from 'express';
 import { AppModule } from './app.module';
 import { GlobalExceptionFilter } from './common/filters/http-exception.filter';
 import { originAllowed } from './config/cors.config';
@@ -140,6 +141,19 @@ async function bootstrap() {
   // Placé APRÈS helmet + CORS pour hériter des en-têtes (sécurité + fetch
   // cross-origin éventuel). En production, Cloudinary/S3 fournit des URLs
   // absolues et durables ; ce montage ne sert que le disque local.
+  app.use('/uploads', (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const segments = decodeURIComponent(req.path).split(/[\\/]+/);
+      if (segments.some(segment => segment.split(':')[0].replace(/[. ]+$/, '').toLowerCase() === 'kyc')) {
+        res.sendStatus(404);
+        return;
+      }
+    } catch {
+      res.sendStatus(400);
+      return;
+    }
+    next();
+  });
   app.useStaticAssets(join(process.cwd(), 'uploads'), {
     prefix: '/uploads/',
   });

@@ -11,7 +11,7 @@ import * as bcrypt from 'bcrypt';
 
 import { User } from '../users/entities/user.entity';
 import { UserRole } from '../users/entities/user-role.enum';
-import { BCRYPT_ROUNDS } from './seed-password';
+import { assertSeedAllowed, BCRYPT_ROUNDS } from './seed-password';
 
 @Injectable()
 export class ResetSuperAdminCommand {
@@ -27,8 +27,12 @@ export class ResetSuperAdminCommand {
     describe: 'Crée ou réinitialise de force le compte Super Admin maître',
   })
   async run(): Promise<void> {
+    assertSeedAllowed('seed:super-admin');
     const masterEmail = 'bidigaimrane7@gmail.com';
-    const masterPassword = 'Imr@ne-aufaso1';
+    const masterPassword = process.env.SEED_MASTER_ADMIN_PASSWORD;
+    if (!masterPassword || masterPassword.length < 12 || Buffer.byteLength(masterPassword, 'utf8') > 72) {
+      throw new Error('Configurer SEED_MASTER_ADMIN_PASSWORD avec au moins 12 caractères et au plus 72 octets.');
+    }
 
     const passwordHash = await bcrypt.hash(masterPassword, BCRYPT_ROUNDS);
     let user = await this.userRepository.findOne({

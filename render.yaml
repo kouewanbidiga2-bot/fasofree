@@ -69,6 +69,8 @@ services:
       # Frontends déployés sur Vercel (pas sur Render).
       - key: CLIENT_URL
         value: https://fasofree.site
+      - key: DASHBOARD_URL
+        value: https://koliwa-equipe.vercel.app
       - key: ADMIN_URL
         value: https://admin.fasofree.site
       # GeniusPay (paiements)

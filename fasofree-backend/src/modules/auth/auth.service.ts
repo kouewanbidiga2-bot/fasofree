@@ -40,6 +40,7 @@ const KYC_FILE_FIELDS: Record<string, KycDocumentType> = {
   identityCard: KycDocumentType.IDENTITY_CARD,
   driverLicense: KycDocumentType.DRIVER_LICENSE,
   vehicleRegistration: KycDocumentType.VEHICLE_REGISTRATION,
+  companyRegistration: KycDocumentType.COMPANY_REGISTRATION,
 };
 
 @Injectable()
@@ -147,6 +148,14 @@ export class AuthService {
     files?: Record<string, Express.Multer.File[]>,
     ip?: string,
   ): Promise<{ message: string; applicationId: string; role: string }> {
+    if (dto.role === 'DRIVER') {
+      if (!files?.identityCard?.length || !files?.driverLicense?.length) {
+        throw new BadRequestException('La pièce d’identité et le permis sont obligatoires.');
+      }
+      if (dto.vehicleType?.toUpperCase() !== 'BICYCLE' && !files?.vehicleRegistration?.length) {
+        throw new BadRequestException('La carte grise du véhicule est obligatoire.');
+      }
+    }
     // ⚖️ PACK LÉGAL : la candidature exige aussi l'acceptation des CGU +
     // politique de confidentialité (JSON stringifié dans le multipart).
     let acceptedDocs: AcceptedDocDto[];
@@ -171,6 +180,9 @@ export class AuthService {
     }
     // 📦 Entreprise de livraison : raison sociale + siège obligatoires.
     if (dto.role === 'AGENCY') {
+      if (!files?.identityCard?.length || !files?.companyRegistration?.length) {
+        throw new BadRequestException('La pièce d’identité du responsable et le justificatif d’immatriculation de la société sont obligatoires.');
+      }
       if (!dto.agencyName || !dto.agencyAddress) {
         throw new BadRequestException(
           "La raison sociale et l'adresse de l'entreprise de livraison sont obligatoires",
@@ -239,7 +251,8 @@ export class AuthService {
       if (
         existingUser.role === UserRole.BUSINESS_ADMIN ||
         existingUser.role === UserRole.DRIVER ||
-        existingUser.role === UserRole.COURIER
+        existingUser.role === UserRole.COURIER ||
+        (existingUser.role === UserRole.AGENCY && existingUser.isActive)
       ) {
         throw new ConflictException(
           'Un compte marchand ou livreur existe déjà avec cet email. Connectez-vous avec votre code PIN.',

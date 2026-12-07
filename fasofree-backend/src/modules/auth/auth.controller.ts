@@ -49,6 +49,7 @@ export class AuthController {
       { name: 'identityCard', maxCount: 1 },
       { name: 'driverLicense', maxCount: 1 },
       { name: 'vehicleRegistration', maxCount: 1 },
+      { name: 'companyRegistration', maxCount: 1 },
     ]),
   )
   async apply(

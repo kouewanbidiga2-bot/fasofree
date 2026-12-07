@@ -4,7 +4,7 @@
  */
 
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { IsString, IsOptional, IsNotEmpty, Length } from 'class-validator';
+import { IsString, IsOptional, IsNotEmpty, Length, Matches } from 'class-validator';
 
 /**
  * DTO utilisé par le client pour valider la réception de sa commande
@@ -20,6 +20,7 @@ export class ClientValidateDeliveryDto {
   })
   @IsString()
   @Length(6, 6, { message: 'Le code doit contenir exactement 6 chiffres' })
+  @Matches(/^[0-9]{6}$/, { message: 'Le code doit contenir uniquement des chiffres' })
   pinCode: string;
 }
 

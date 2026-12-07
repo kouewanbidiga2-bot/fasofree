@@ -23,6 +23,7 @@ const DEV_ORIGINS = [
   'http://localhost:3003',
   'http://localhost:5173',
   'http://localhost:5273',
+  'http://localhost:5373',
   'http://localhost:8080',
   'http://localhost:4173',
   'http://127.0.0.1:3000',
@@ -30,6 +31,7 @@ const DEV_ORIGINS = [
   'http://127.0.0.1:3003',
   'http://127.0.0.1:5173',
   'http://127.0.0.1:5273',
+  'http://127.0.0.1:5373',
   'http://127.0.0.1:8080',
   'http://127.0.0.1:4173',
 ];

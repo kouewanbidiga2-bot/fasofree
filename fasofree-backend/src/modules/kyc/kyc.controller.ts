@@ -8,6 +8,7 @@ import {
   Body,
   Controller,
   Get,
+  Header,
   Param,
   ParseFilePipeBuilder,
   HttpStatus,
@@ -74,6 +75,8 @@ export class KycController {
   }
 
   @Get('documents/:id/url')
+  @Header('Cache-Control', 'private, no-store')
+  @Audited({ action: 'kyc.document.link', entityType: 'KYC_DOCUMENT', entityParam: 'id' })
   @ApiOperation({ summary: 'Obtenir l\'URL signée d\'un document KYC' })
   signedUrl(@Param('id') id: string, @Request() req: AuthRequest) {
     // 🛡️ CORRECTION : N'importe quel rôle admin/support peut voir l'URL signée du document

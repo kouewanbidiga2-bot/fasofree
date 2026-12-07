@@ -10,6 +10,7 @@ export enum UserRole {
   BUSINESS_ADMIN = 'business_admin',
   AGENCY = 'agency',
   SUPPORT = 'support',
+  STAFF = 'staff',
   ADMIN = 'admin',
   SUPER_ADMIN = 'super_admin',
 }

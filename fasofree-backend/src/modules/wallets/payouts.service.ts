@@ -3,12 +3,12 @@
  * Proprietary and confidential. Unauthorized copying, modification or use is strictly prohibited.
  */
 
-import { Injectable, BadRequestException, Logger } from '@nestjs/common';
+import { Injectable, BadRequestException, ConflictException, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { In, IsNull, Repository } from 'typeorm';
 import { SasPayPayoutProvider } from './providers/saspay-payout.provider';
 import { RequestWithdrawalDto, PayoutProviderEnum } from './dto/request-withdrawal.dto';
-import { v4 as uuidv4 } from 'uuid';
+import { randomUUID } from 'node:crypto';
 import { WalletService } from './wallet.service';
 import { UserRole } from './entities/wallet.entity';
 import { TransactionReason } from './entities/wallet-transaction.entity';
@@ -17,6 +17,9 @@ import { PayoutRequest, PayoutStatus, UserRole as PayoutUserRole } from '../fina
 import { NotificationStoreService } from '../notifications/notification-store.service';
 import { NotificationType } from '../notifications/entities/notification.entity';
 import { ConfigService } from '@nestjs/config';
+import { User } from '../users/entities/user.entity';
+
+const AUTOMATIC_TRANSFER = 'Versement automatique à rapprocher.';
 
 @Injectable()
 export class PayoutsService {
@@ -32,11 +35,29 @@ export class PayoutsService {
     private readonly configService: ConfigService,
   ) {}
 
-  async listPendingManualPayouts(): Promise<PayoutRequest[]> {
-    return this.payoutRequestRepository.find({
+  async listPendingManualPayouts() {
+    const rows = await this.payoutRequestRepository.find({
       where: [{ status: PayoutStatus.PENDING }, { status: PayoutStatus.APPROVED }],
       order: { createdAt: 'ASC' },
     });
+    const users = rows.length ? await this.payoutRequestRepository.manager.find(User, {
+      where: { id: In([...new Set(rows.map(row => row.userId))]) },
+      select: { id: true, fullName: true },
+    }) : [];
+    const names = new Map(users.map(user => [user.id, user.fullName]));
+    return rows.map(row => ({
+      ...row, beneficiaryName: names.get(row.userId) ?? null,
+      automaticTransfer: row.failureReason === AUTOMATIC_TRANSFER || Boolean(row.providerReference && !row.manualTransferReference),
+    }));
+  }
+
+  async approveRequestedPayout(id: string) {
+    const payout = await this.payoutRequestRepository.findOneBy({ id });
+    if (!payout || payout.status !== PayoutStatus.PENDING || payout.providerReference || payout.manualTransferReference ||
+        payout.failureReason === AUTOMATIC_TRANSFER) {
+      throw new ConflictException('Ce retrait ne peut plus être autorisé manuellement.');
+    }
+    return this.approveManualPayout(id, payout.phoneNumber, payout.provider ?? undefined);
   }
 
   async approveManualPayout(
@@ -64,6 +85,8 @@ export class PayoutsService {
       })
       .where('id = :id', { id: payoutRequestId })
       .andWhere('status = :status', { status: PayoutStatus.PENDING })
+      .andWhere('"providerReference" IS NULL AND "manualTransferReference" IS NULL')
+      .andWhere('("failureReason" IS NULL OR "failureReason" <> :automatic)', { automatic: AUTOMATIC_TRANSFER })
       .execute();
     const payout = await this.payoutRequestRepository.findOne({ where: { id: payoutRequestId } });
     if (result.affected && payout) {
@@ -73,7 +96,7 @@ export class PayoutsService {
     return payout;
   }
 
-  async calculatePayoutFee(amountFcfa: number): Promise<{
+  async calculatePayoutFee(amountFcfa: number, role?: string): Promise<{
     fee: number;
     netAmount: number;
     feePercentage: number;
@@ -82,10 +105,16 @@ export class PayoutsService {
     minWithdrawalAmountXof: number;
   }> {
     const settings = await this.settingsService.get();
+    const minWithdrawal = settings.minWithdrawalAmountXof ?? 1000;
+    if (role?.toUpperCase() === UserRole.DRIVER || role?.toUpperCase() === UserRole.COURIER) {
+      return {
+        fee: 0, netAmount: amountFcfa, feePercentage: 0, freeThreshold: 0,
+        isExempt: true, minWithdrawalAmountXof: minWithdrawal,
+      };
+    }
     const isActive = settings.isPayoutFeeActive;
     const percentage = Number(settings.payoutFeePercentage) || 0;
     const threshold = settings.payoutFreeThreshold || 0;
-    const minWithdrawal = settings.minWithdrawalAmountXof ?? 1000;
 
     if (!isActive || percentage <= 0 || amountFcfa <= threshold) {
       return {
@@ -149,26 +178,27 @@ export class PayoutsService {
       );
     }
 
-    const payoutReference = `PAYOUT_${Date.now()}_${uuidv4().substring(0, 6)}`;
-    const feeInfo = await this.calculatePayoutFee(dto.amountFcfa);
+    const payoutReference = `PAYOUT_${randomUUID()}`;
+    const feeInfo = await this.calculatePayoutFee(dto.amountFcfa, role);
+    const manualOnly = this.configService.get<string>('PAYOUTS_MANUAL_ONLY', 'true') === 'true';
+    if (!Number.isSafeInteger(dto.amountFcfa) || feeInfo.netAmount <= 0) {
+      throw new BadRequestException('Montant de retrait invalide.');
+    }
 
     this.logger.log(
       `[Payout Request] User: ${userId} | Montant: ${dto.amountFcfa} FCFA | Frais: ${feeInfo.fee} FCFA | Net: ${feeInfo.netAmount} FCFA | Ref: ${payoutReference}${branchId ? ` | Agence: ${branchId}` : ''}`,
     );
 
-    // 1. Bloquer les fonds (hold)
-    const wallet = await this.walletService.holdFunds(
-      userId,
-      role,
-      feeInfo.netAmount,
-      branchId,
-      payoutReference,
-    );
-
-    // 2. Créer le PayoutRequest AVANT d'appeler SasPay
-    let payoutRequest: PayoutRequest;
-    try {
-      payoutRequest = this.payoutRequestRepository.create({
+    const { wallet, payoutRequest } = await this.payoutRequestRepository.manager.transaction(async (manager) => {
+      const wallet = await this.walletService.holdFunds(userId, role, dto.amountFcfa, branchId, payoutReference, manager);
+      const active = await manager.existsBy(PayoutRequest, {
+        userId,
+        userRole: role as unknown as PayoutUserRole,
+        branchId: branchId ?? IsNull(),
+        status: In([PayoutStatus.PENDING, PayoutStatus.APPROVED]),
+      });
+      if (active) throw new ConflictException('Un retrait est déjà en cours pour ce portefeuille.');
+      const payoutRequest = await manager.save(manager.create(PayoutRequest, {
         userId,
         userRole: role as unknown as PayoutUserRole,
         walletId: wallet.id,
@@ -176,20 +206,15 @@ export class PayoutsService {
         amount: dto.amountFcfa,
         fees: feeInfo.fee,
         netAmount: feeInfo.netAmount,
+        reservedAmount: dto.amountFcfa,
         phoneNumber: dto.phoneNumber,
         provider: dto.provider,
         status: PayoutStatus.PENDING,
+        failureReason: manualOnly ? null : AUTOMATIC_TRANSFER,
         transactionReference: payoutReference,
-      });
-      payoutRequest = await this.payoutRequestRepository.save(payoutRequest);
-    } catch (saveError) {
-      // FIX #6 : si la création du PayoutRequest échoue, libérer les fonds tenus
-      this.logger.error(
-        `[Payout] Échec création PayoutRequest pour ${userId}: ${saveError instanceof Error ? saveError.message : 'Erreur inconnue'}`,
-      );
-      await this.walletService.releaseHeldFunds(userId, role, feeInfo.netAmount, branchId, payoutReference);
-      throw new BadRequestException('Erreur interne lors de la création de la demande de retrait');
-    }
+      }));
+      return { wallet, payoutRequest };
+    });
 
     // 3. Notification : retrait demandé
     await this.notifyPayoutStep(userId, 'Retrait demandé',
@@ -197,7 +222,7 @@ export class PayoutsService {
       payoutRequest.id,
     );
 
-    if (this.configService.get<string>('PAYOUTS_MANUAL_ONLY', 'true') === 'true') {
+    if (manualOnly) {
       await this.notifyPayoutStep(userId, 'Retrait en attente de paiement',
         `Votre retrait de ${dto.amountFcfa} FCFA est en attente de validation par le SuperAdmin.`,
         payoutRequest.id);
@@ -255,22 +280,21 @@ export class PayoutsService {
           },
         };
       } else {
-        await this.handlePayoutFailure(
-          payoutRequest.id, userId, role, feeInfo.netAmount, branchId,
-          transferResult.message,
-        );
-        throw new BadRequestException(
-          `Le virement a échoué: ${transferResult.message}. Les fonds ont été libérés sur votre solde.`,
-        );
+        return {
+          status: 'PROCESSING',
+          payoutRequestId: payoutRequest.id,
+          reference: payoutReference,
+          message: 'Le versement doit être vérifié. Le montant reste réservé en attendant.',
+        };
       }
-    } catch (error) {
-      if (!(error instanceof BadRequestException)) {
-        await this.handlePayoutFailure(
-          payoutRequest.id, userId, role, feeInfo.netAmount, branchId,
-          error instanceof Error ? error.message : 'Erreur système',
-        );
-      }
-      throw error;
+    } catch {
+      this.logger.warn(`[Payout] Versement à rapprocher : ${payoutRequest.id}`);
+      return {
+        status: 'PROCESSING',
+        payoutRequestId: payoutRequest.id,
+        reference: payoutReference,
+        message: 'Le versement doit être vérifié. Le montant reste réservé en attendant.',
+      };
     }
   }
 
@@ -328,21 +352,46 @@ export class PayoutsService {
    * Confirme un retrait réussi.
    * FIX #3 : UPDATE conditionnel pour éviter le double débit en cas de webhook concurrent.
    */
-  async confirmPayout(payoutRequestId: string, providerReference?: string): Promise<PayoutRequest | null> {
+  async confirmPayout(payoutRequestId: string, providerReference?: string, manual = false): Promise<PayoutRequest | null> {
+    if (manual && !providerReference?.trim()) {
+      throw new BadRequestException('La référence du versement opérateur est obligatoire.');
+    }
+    const manualReference = manual ? providerReference!.trim().toUpperCase() : null;
+    if (manual) await this.ensureManualPayout(payoutRequestId);
+    const reserved = await this.settleReservedPayout(
+      payoutRequestId, PayoutStatus.EXECUTED, undefined, providerReference, manualReference,
+    );
+    if (reserved) return reserved;
     // FIX #3 : UPDATE atomique conditionnel — seule la première exécution passe
     const result = await this.payoutRequestRepository
       .createQueryBuilder()
       .update(PayoutRequest)
-      .set({ status: PayoutStatus.EXECUTED, completedAt: () => 'CURRENT_TIMESTAMP' })
+      .set({
+        status: PayoutStatus.EXECUTED,
+        completedAt: () => 'CURRENT_TIMESTAMP',
+        ...(providerReference ? { providerReference } : {}),
+        ...(manualReference ? { manualTransferReference: manualReference } : {}),
+      })
       .where('id = :id', { id: payoutRequestId })
       .andWhere('status = :status', { status: PayoutStatus.APPROVED })
-      .execute();
+      .andWhere('("manualTransferReference" IS NULL OR "manualTransferReference" = :manualReference)', { manualReference })
+      .execute()
+      .catch((error) => {
+        if (error?.driverError?.constraint === 'uq_payout_manual_transfer_reference') {
+          throw new ConflictException('Cette référence de versement est déjà rattachée à un retrait.');
+        }
+        throw error;
+      });
 
     if (!result.affected || result.affected === 0) {
       this.logger.warn(
         `[Payout Confirm] Ignoré (déjà traité ou introuvable): ${payoutRequestId}`,
       );
-      return this.payoutRequestRepository.findOne({ where: { id: payoutRequestId } });
+      const existing = await this.payoutRequestRepository.findOne({ where: { id: payoutRequestId } });
+      if (manual && existing?.manualTransferReference && existing.manualTransferReference !== manualReference) {
+        throw new ConflictException('Une autre référence est déjà enregistrée pour ce retrait.');
+      }
+      return existing;
     }
 
     // Recharger le PayoutRequest mis à jour
@@ -350,11 +399,6 @@ export class PayoutsService {
       where: { id: payoutRequestId },
     });
     if (!payoutRequest) return null;
-
-    if (providerReference) {
-      await this.payoutRequestRepository.update(payoutRequest.id, { providerReference });
-      payoutRequest.providerReference = providerReference;
-    }
 
     // Confirmer le débit (held → balance)
     try {
@@ -407,11 +451,73 @@ export class PayoutsService {
 
   // ─── FAIL PAYOUT (webhook cashout.failed) ────────────────────────────────
 
+  async ensureManualPayout(id: string): Promise<void> {
+    const payout = await this.payoutRequestRepository.findOneBy({ id });
+    if (payout && (payout.failureReason === AUTOMATIC_TRANSFER || (payout.providerReference && !payout.manualTransferReference))) {
+      throw new ConflictException('Un versement automatique est à rapprocher avec le prestataire.');
+    }
+  }
+
+  private async settleReservedPayout(
+    id: string, finalStatus: PayoutStatus, reason?: string,
+    providerReference?: string, manualReference: string | null = null,
+  ): Promise<PayoutRequest | null> {
+    const paid = finalStatus === PayoutStatus.EXECUTED;
+    const repository = this.payoutRequestRepository;
+    let result: { payout: PayoutRequest; changed: boolean } | null;
+    try {
+      if (manualReference) {
+        // Conserver la preuve opérateur même si le rapprochement du portefeuille échoue.
+        await repository.createQueryBuilder().update(PayoutRequest)
+          .set({ providerReference, manualTransferReference: manualReference })
+          .where('id = :id AND status = :status AND "reservedAmount" IS NOT NULL', { id, status: PayoutStatus.APPROVED })
+          .andWhere('("manualTransferReference" IS NULL OR "manualTransferReference" = :manualReference)', { manualReference })
+          .execute();
+      }
+      result = await repository.manager.transaction(async (manager) => {
+        const payout = await manager.findOne(PayoutRequest, {
+          where: { id }, lock: { mode: 'pessimistic_write' },
+        });
+        if (!payout || payout.reservedAmount == null) return null;
+        if (manualReference && payout.manualTransferReference && payout.manualTransferReference !== manualReference) {
+          throw new ConflictException('Une autre référence est déjà enregistrée pour ce retrait.');
+        }
+        const allowed = paid
+          ? payout.status === PayoutStatus.APPROVED
+          : payout.status === PayoutStatus.PENDING || payout.status === PayoutStatus.APPROVED;
+        if (!allowed) return { payout, changed: false };
+        if (payout.manualTransferReference && payout.manualTransferReference !== manualReference) {
+          throw new ConflictException('Ce versement doit être rapproché avec sa référence opérateur.');
+        }
+        await this.walletService.settleWithdrawalReservation(manager, payout, paid);
+        payout.status = finalStatus;
+        payout.completedAt = new Date();
+        payout.failureReason = reason ?? null;
+        if (providerReference) payout.providerReference = providerReference;
+        return { payout: await manager.save(payout), changed: true };
+      });
+    } catch (error) {
+      if (error?.driverError?.constraint === 'uq_payout_manual_transfer_reference') {
+        throw new ConflictException('Cette référence de versement est déjà rattachée à un retrait.');
+      }
+      throw error;
+    }
+    if (result?.changed) {
+      const { payout } = result;
+      await this.notifyPayoutStep(payout.userId, paid ? 'Retrait réussi' : 'Retrait annulé',
+        paid ? `Le versement de ${payout.netAmount} FCFA est confirmé.` : 'Le montant réservé a été libéré.',
+        payout.id);
+    }
+    return result?.payout ?? null;
+  }
+
   async failPayout(
     payoutRequestId: string,
     reason: string,
     finalStatus: PayoutStatus = PayoutStatus.FAILED,
   ): Promise<PayoutRequest | null> {
+    const reserved = await this.settleReservedPayout(payoutRequestId, finalStatus, reason);
+    if (reserved) return reserved;
     // UPDATE conditionnel
     const result = await this.payoutRequestRepository
       .createQueryBuilder()
@@ -419,6 +525,7 @@ export class PayoutsService {
       .set({ status: finalStatus, failureReason: reason, completedAt: () => 'CURRENT_TIMESTAMP' })
       .where('id = :id', { id: payoutRequestId })
       .andWhere('status IN (:...statuses)', { statuses: [PayoutStatus.PENDING, PayoutStatus.APPROVED] })
+      .andWhere('"manualTransferReference" IS NULL')
       .execute();
 
     if (!result.affected || result.affected === 0) {

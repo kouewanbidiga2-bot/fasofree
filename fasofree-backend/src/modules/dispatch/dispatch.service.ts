@@ -902,15 +902,17 @@ export class DispatchService {
   /**
    * 🎯 Assigner manuellement une commande à un livreur spécifique
    */
-  async assignDriverToOrder(orderId: string, driverId: string, agencyId?: string, merchantId?: string): Promise<Order> {
+  async assignDriverToOrder(orderId: string, driverId: string, agencyId?: string, merchantId?: string, replaceDriverId?: string): Promise<Order> {
     const { updatedOrder, previousStatus } = await this.orderRepository.manager.transaction(async manager => {
       const order = await manager.findOne(Order, { where: { id: orderId }, lock: { mode: 'pessimistic_write' } });
       if (!order) throw new NotFoundException('Livraison introuvable.');
       if (merchantId && (!order.businessId || !await manager.existsBy(Business, { id: order.businessId, ownerId: merchantId }))) {
         throw new ForbiddenException('Cette livraison ne relève pas de votre commerce.');
       }
-      if (order.driverId || order.fulfillmentType !== FulfillmentType.DELIVERY
-        || ![OrderStatus.PAID, OrderStatus.READY_FOR_PICKUP].includes(order.status)
+      const canAssign = !replaceDriverId && !order.driverId && [OrderStatus.PAID, OrderStatus.READY_FOR_PICKUP].includes(order.status);
+      const canReplace = replaceDriverId && replaceDriverId !== driverId && order.driverId === replaceDriverId
+        && order.orderType === OrderType.P2P_DELIVERY && order.status === OrderStatus.DRIVER_ASSIGNED && !order.pickupArrival;
+      if ((!canAssign && !canReplace) || order.fulfillmentType !== FulfillmentType.DELIVERY
         || (order.deliveryProviderId ?? null) !== (agencyId ?? null)
         || (order.orderType === OrderType.P2P_DELIVERY && !order.paymentTransactionRef)) {
         throw new ForbiddenException('Cette livraison ne peut plus être attribuée.');
@@ -930,6 +932,7 @@ export class DispatchService {
 
       const previousStatus = order.status;
       order.driverId = driverId;
+      order.assignedAt ??= new Date();
       order.status = OrderStatus.DRIVER_ASSIGNED;
       order.nextP2pDispatchAt = null;
       if (agencyId) order.deliveryProviderStatus = 'ACCEPTED';
@@ -937,6 +940,11 @@ export class DispatchService {
       return { updatedOrder, previousStatus };
     });
     if (updatedOrder.orderType === OrderType.P2P_DELIVERY) this.dispatchGateway.notifyP2pOfferClosed(updatedOrder);
+    if (replaceDriverId) {
+      this.dispatchGateway.notifyCandidateDrivers([replaceDriverId], {
+        type: 'order_reassigned', orderId: updatedOrder.id,
+      });
+    }
 
     // 📱 Notifications push / in-app (client + livreur)
     try {

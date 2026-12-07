@@ -7,6 +7,7 @@ import {
   Injectable,
   Logger,
   InternalServerErrorException,
+  ServiceUnavailableException,
 } from '@nestjs/common';
 import { promises as fs } from 'fs';
 import { join } from 'path';
@@ -91,6 +92,9 @@ export class LocalStorageProvider implements IStorageDriver {
   }
 
   async getSignedReadUrl(fileKey: string): Promise<string> {
+    if (fileKey.startsWith('kyc/')) {
+      throw new ServiceUnavailableException('Le stockage privé des pièces doit être configuré pour la consultation.');
+    }
     return this.publicUrl(fileKey);
   }
 

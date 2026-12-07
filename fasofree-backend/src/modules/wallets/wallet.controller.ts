@@ -7,9 +7,11 @@ import {
   Controller,
   ForbiddenException,
   Get,
+  Header,
   Post,
   Body,
   Param,
+  ParseUUIDPipe,
   Query,
   Request,
   UseGuards,
@@ -27,13 +29,14 @@ import { WalletService } from './wallet.service';
 import { PayoutsService } from './payouts.service';
 import { PayoutStatus } from '../financial/entities/payout-request.entity';
 import { UserRole } from './entities/wallet.entity';
-import { RequestWithdrawalDto, ApprovePayoutDto } from './dto/request-withdrawal.dto';
+import { RequestWithdrawalDto, ApprovePayoutDto, ConfirmManualPayoutDto } from './dto/request-withdrawal.dto';
 import { AdminCreditWalletDto } from './dto/admin-credit-wallet.dto';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { UserRole as AppUserRole } from '../users/entities/user-role.enum';
 import { BusinessesService } from '../businesses/businesses.service';
 import { Roles } from '../../core/security/roles.decorator';
 import { RolesGuard } from '../../core/security/roles.guard';
+import { Audited } from '../audit/audited.decorator';
 
 @ApiTags('Wallets')
 @UseGuards(AuthGuard('jwt'))
@@ -49,10 +52,19 @@ export class WalletController {
   ) {}
 
   @Get('admin/payouts/pending')
+  @Header('Cache-Control', 'private, no-store')
   @UseGuards(AuthGuard('jwt'), RolesGuard)
   @Roles(AppUserRole.SUPER_ADMIN)
   async listPendingManualPayouts() {
     return this.payoutsService.listPendingManualPayouts();
+  }
+
+  @Post('admin/payouts/:id/approve-requested')
+  @UseGuards(AuthGuard('jwt'), RolesGuard)
+  @Roles(AppUserRole.SUPER_ADMIN)
+  @Audited({ action: 'payout.manual.approve', entityType: 'PAYOUT', entityParam: 'id' })
+  async approveRequestedPayout(@Param('id', ParseUUIDPipe) id: string) {
+    return this.payoutsService.approveRequestedPayout(id);
   }
 
   @Post('admin/payouts/:id/approve')
@@ -71,22 +83,25 @@ export class WalletController {
   }
 
   @Post('admin/payouts/:id/paid')
+  @Audited({ action: 'payout.manual.confirm', entityType: 'PAYOUT', entityParam: 'id' })
   @UseGuards(AuthGuard('jwt'), RolesGuard)
   @Roles(AppUserRole.SUPER_ADMIN)
   async markManualPayoutPaid(
     @Param('id') id: string,
-    @Body() body: { providerReference?: string },
+    @Body() body: ConfirmManualPayoutDto,
   ) {
-    return this.payoutsService.confirmPayout(id, body.providerReference);
+    return this.payoutsService.confirmPayout(id, body.providerReference.trim(), true);
   }
 
   @Post('admin/payouts/:id/reject')
+  @Audited({ action: 'payout.manual.reject', entityType: 'PAYOUT', entityParam: 'id' })
   @UseGuards(AuthGuard('jwt'), RolesGuard)
   @Roles(AppUserRole.SUPER_ADMIN)
   async rejectManualPayout(
     @Param('id') id: string,
     @Body() body: { reason?: string },
   ) {
+    await this.payoutsService.ensureManualPayout(id);
     return this.payoutsService.failPayout(
       id,
       body.reason || 'Retrait rejeté par le SuperAdmin',
@@ -134,8 +149,9 @@ export class WalletController {
   @ApiOperation({ summary: 'Prévisualisation des frais de retrait' })
   async previewFee(
     @Body() body: { amountFcfa: number },
+    @Request() req: ExpressRequest & { user?: { role?: AppUserRole } },
   ) {
-    return this.payoutsService.calculatePayoutFee(body.amountFcfa);
+    return this.payoutsService.calculatePayoutFee(body.amountFcfa, req.user?.role);
   }
 
   @Post('withdrawals')

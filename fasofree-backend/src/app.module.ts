@@ -41,6 +41,7 @@ import { ReceiptsModule } from './modules/receipts/receipts.module';
 import { SeedModule } from './modules/seed/seed.module';
 import { OtpModule } from './modules/otp/otp.module';
 import { InternalChatModule } from './modules/internal-chat/internal-chat.module';
+import { DashboardModule } from './modules/dashboard/dashboard.module';
 import { SettingsModule } from './modules/settings/settings.module';
 import { StoriesModule } from './modules/stories/stories.module';
 import { LoyaltyModule } from './modules/loyalty/loyalty.module';
@@ -54,6 +55,7 @@ import { AuditInterceptor } from './modules/audit/audit.interceptor';
 import { FraudModule } from './modules/fraud/fraud.module';
 import { AffiliateModule } from './modules/affiliate/affiliate.module';
 import { PushCampaignModule } from './modules/push-campaigns/push-campaign.module';
+import { ToursModule } from './modules/tours/tours.module';
 
 @Module({
   imports: [
@@ -125,6 +127,7 @@ import { PushCampaignModule } from './modules/push-campaigns/push-campaign.modul
       : []),
     OtpModule,
     InternalChatModule,
+    DashboardModule,
     SettingsModule,
     StoriesModule,
     LoyaltyModule,
@@ -136,6 +139,7 @@ import { PushCampaignModule } from './modules/push-campaigns/push-campaign.modul
     FraudModule, // 🚫 Blocage anti-fraude (rafales de commandes)
     AffiliateModule, // 🔗 Liens de suivi marchand (funnel clics → clients → commandes)
     PushCampaignModule, // 📣 Campagnes push ciblées par rôle
+    ToursModule,
   ],
   controllers: [AppController],
   providers: [

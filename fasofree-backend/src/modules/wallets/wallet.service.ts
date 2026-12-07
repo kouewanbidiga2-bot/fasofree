@@ -7,7 +7,7 @@ import { randomUUID } from 'crypto';
 import { Injectable, Logger, NotFoundException, BadRequestException, HttpException } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, DataSource, In } from 'typeorm';
+import { Repository, DataSource, EntityManager, In, IsNull } from 'typeorm';
 import { Wallet, UserRole } from './entities/wallet.entity';
 import { WalletTransaction, TransactionType, TransactionReason, TransactionStatus } from './entities/wallet-transaction.entity';
 import { Order, OrderStatus } from '../orders/entities/order.entity';
@@ -439,22 +439,38 @@ export class WalletService {
     amount: number,
     branchId?: string,
     reference?: string,
+    manager?: EntityManager,
   ): Promise<Wallet> {
-    if (amount <= 0) {
+    if (!Number.isFinite(amount) || amount <= 0) {
       throw new BadRequestException('Le montant doit être supérieur à 0');
     }
+    if (manager) return this.recordHold(manager, userId, userRole, amount, branchId, reference);
 
     const queryRunner = this.dataSource.createQueryRunner();
     await queryRunner.connect();
     await queryRunner.startTransaction();
 
     try {
-      const whereHold: any = { userId, userRole };
-      if (branchId) whereHold.branchId = branchId;
+      const wallet = await this.recordHold(queryRunner.manager, userId, userRole, amount, branchId, reference);
+      await queryRunner.commitTransaction();
+      return wallet;
+    } catch (error: unknown) {
+      await queryRunner.rollbackTransaction();
+      if (error instanceof HttpException) throw error;
+      throw new BadRequestException('Erreur lors du blocage des fonds');
+    } finally {
+      await queryRunner.release();
+    }
+  }
 
-      const wallet = await queryRunner.manager.findOne(Wallet, {
-        where: whereHold,
+  private async recordHold(
+    manager: EntityManager, userId: string, userRole: UserRole,
+    amount: number, branchId?: string, reference?: string,
+  ): Promise<Wallet> {
+      const wallet = await manager.findOne(Wallet, {
+        where: { userId, userRole, branchId: branchId ?? IsNull() },
         lock: { mode: 'pessimistic_write' },
+        order: { createdAt: 'ASC', id: 'ASC' },
       });
 
       if (!wallet) {
@@ -471,10 +487,10 @@ export class WalletService {
 
       wallet.availableBalance = Number(wallet.availableBalance) - Number(amount);
       wallet.heldBalance = Number(wallet.heldBalance) + Number(amount);
-      await queryRunner.manager.save(wallet);
+      await manager.save(wallet);
 
-      await queryRunner.manager.save(
-        queryRunner.manager.create(WalletTransaction, {
+      await manager.save(
+        manager.create(WalletTransaction, {
           walletId: wallet.id,
           branchId: branchId || null,
           type: TransactionType.DEBIT,
@@ -487,19 +503,33 @@ export class WalletService {
         }),
       );
 
-      await queryRunner.commitTransaction();
-      this.logger.log(
-        `[Wallet Hold] ${amount} XOF bloqués pour ${userRole} ${userId}. Disponible: ${wallet.availableBalance}, En attente: ${wallet.heldBalance}`,
-      );
-
       return wallet;
-    } catch (error: unknown) {
-      await queryRunner.rollbackTransaction();
-      if (error instanceof HttpException) throw error;
-      throw new BadRequestException('Erreur lors du blocage des fonds');
-    } finally {
-      await queryRunner.release();
+  }
+
+  async settleWithdrawalReservation(manager: EntityManager, payout: PayoutRequest, paid: boolean) {
+    const amount = Number(payout.reservedAmount);
+    if (!payout.walletId || !payout.transactionReference || !Number.isFinite(amount) || amount <= 0) {
+      throw new BadRequestException('Réservation de retrait invalide.');
     }
+    const wallet = await manager.findOne(Wallet, {
+      where: { id: payout.walletId, userId: payout.userId },
+      lock: { mode: 'pessimistic_write' },
+    });
+    const hold = wallet && await manager.findOneBy(WalletTransaction, {
+      walletId: wallet.id, reference: payout.transactionReference,
+      status: TransactionStatus.PENDING, reason: TransactionReason.WITHDRAWAL,
+      type: TransactionType.DEBIT,
+    });
+    if (!wallet || !hold || Number(hold.amount) !== amount || Number(wallet.heldBalance) < amount) {
+      throw new BadRequestException('La réservation de ce retrait doit être rapprochée.');
+    }
+    wallet.heldBalance = Number(wallet.heldBalance) - amount;
+    if (paid) wallet.balance = Number(wallet.balance) - amount;
+    else wallet.availableBalance = Number(wallet.availableBalance) + amount;
+    hold.status = paid ? TransactionStatus.COMPLETED : TransactionStatus.FAILED;
+    hold.balanceAfter = wallet.balance;
+    await manager.save(wallet);
+    await manager.save(hold);
   }
 
   /**
@@ -522,12 +552,10 @@ export class WalletService {
     await queryRunner.startTransaction();
 
     try {
-      const whereRelease: any = { userId, userRole };
-      if (branchId) whereRelease.branchId = branchId;
-
       const wallet = await queryRunner.manager.findOne(Wallet, {
-        where: whereRelease,
+        where: { userId, userRole, branchId: branchId ?? IsNull() },
         lock: { mode: 'pessimistic_write' },
+        order: { createdAt: 'ASC', id: 'ASC' },
       });
 
       if (!wallet) {
@@ -607,12 +635,10 @@ export class WalletService {
     await queryRunner.startTransaction();
 
     try {
-      const whereConfirm: any = { userId, userRole };
-      if (branchId) whereConfirm.branchId = branchId;
-
       const wallet = await queryRunner.manager.findOne(Wallet, {
-        where: whereConfirm,
+        where: { userId, userRole, branchId: branchId ?? IsNull() },
         lock: { mode: 'pessimistic_write' },
+        order: { createdAt: 'ASC', id: 'ASC' },
       });
 
       if (!wallet) {
@@ -727,40 +753,6 @@ export class WalletService {
       .getOne();
 
     return Boolean(existing);
-  }
-
-  /**
-   * 💸 Frais plateforme déjà prélevés AUJOURD'HUI sur les gains de ce livreur
-   * (commission par course + éventuel Pass Journée historique déjà débité).
-   * Base du plafond journalier : prélèvement progressif de 125 FCFA par course,
-   * jamais plus de 500 FCFA sur la journée — donc aucune avance à sortir.
-   */
-  async getDriverPlatformFeesChargedToday(driverId: string): Promise<number> {
-    if (!driverId) return 0;
-
-    const wallet = await this.walletRepository.findOne({
-      where: { userId: driverId, userRole: UserRole.DRIVER },
-    });
-    if (!wallet) return 0;
-
-    const startOfDay = new Date();
-    startOfDay.setHours(0, 0, 0, 0);
-
-    const raw = await this.transactionRepository
-      .createQueryBuilder('tx')
-      .select('SUM(tx.amount)', 'sum')
-      .where('tx.walletId = :walletId', { walletId: wallet.id })
-      .andWhere('tx.type = :type', { type: TransactionType.DEBIT })
-      .andWhere('tx.reason IN (:...reasons)', {
-        reasons: [
-          TransactionReason.COMMISSION,
-          TransactionReason.DAILY_PASS_FEE,
-        ],
-      })
-      .andWhere('tx.createdAt >= :startOfDay', { startOfDay })
-      .getRawOne<{ sum: string | null }>();
-
-    return Number(raw?.sum ?? 0) || 0;
   }
 
   /**

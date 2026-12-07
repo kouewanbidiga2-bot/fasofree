@@ -55,6 +55,9 @@ export class PayoutRequest {
   @Column({ type: 'decimal', precision: 12, scale: 2, default: 0 })
   netAmount: number;
 
+  @Column({ type: 'decimal', precision: 12, scale: 2, nullable: true })
+  reservedAmount: number | null;
+
   @Column({ type: 'varchar' })
   phoneNumber: string;
 
@@ -70,6 +73,10 @@ export class PayoutRequest {
 
   @Column({ type: 'varchar', nullable: true })
   providerReference: string | null;
+
+  @Index('uq_payout_manual_transfer_reference', { unique: true })
+  @Column({ type: 'varchar', length: 128, nullable: true })
+  manualTransferReference: string | null;
 
   @Column({ type: 'varchar', nullable: true })
   failureReason: string | null;

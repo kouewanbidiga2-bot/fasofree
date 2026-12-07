@@ -8,7 +8,9 @@ import {
   Controller,
   DefaultValuePipe,
   Get,
+  Header,
   Param,
+  ParseUUIDPipe,
   Post,
   Query,
   Request,
@@ -22,11 +24,13 @@ import { RolesGuard } from '../../core/security/roles.guard';
 import { UserRole } from '../users/entities/user-role.enum';
 import {
   ApproveApplicationDto,
+  DriverApplicationNoteDto,
   ListApplicationsQueryDto,
   RejectApplicationDto,
 } from './dto/application.dto';
 import { OnboardingService } from './onboarding.service';
 import { Request as ExpressRequest } from 'express';
+import { Audited } from '../audit/audited.decorator';
 
 const ADMIN_ROLES = [UserRole.SUPER_ADMIN, UserRole.ADMIN, UserRole.SUPPORT];
 
@@ -50,6 +54,86 @@ export class OnboardingController {
   })
   list(@Query() query: ListApplicationsQueryDto) {
     return this.onboardingService.list(query.status, query.type);
+  }
+
+  @Get('drivers')
+  @Roles(...ADMIN_ROLES)
+  @Header('Cache-Control', 'private, no-store')
+  async listDrivers() {
+    const drivers = await this.onboardingService.list(undefined, 'DRIVER');
+    return drivers.map(({ id, fullName, applicationStatus, createdAt }) =>
+      ({ id, fullName, status: applicationStatus, createdAt }));
+  }
+
+  @Get('drivers/pending-count')
+  @Roles(...ADMIN_ROLES)
+  @Header('Cache-Control', 'private, no-store')
+  async pendingDriverCount() {
+    return { count: await this.onboardingService.pendingDriverCount() };
+  }
+
+  @Get('drivers/:id')
+  @Roles(...ADMIN_ROLES)
+  @Header('Cache-Control', 'private, no-store')
+  detailDriver(@Param('id', ParseUUIDPipe) id: string) {
+    return this.onboardingService.driverDetail(id);
+  }
+
+  @Post('drivers/:id/notes')
+  @Roles(...ADMIN_ROLES)
+  noteDriver(@Param('id', ParseUUIDPipe) id: string, @Body() dto: DriverApplicationNoteDto, @Request() req: AuthRequest) {
+    return this.onboardingService.addDriverNote(id, req.user!.userId!, dto.text);
+  }
+
+  @Post('drivers/:id/approve')
+  @Roles(...ADMIN_ROLES)
+  @Audited({ action: 'onboarding.driver.approve', entityType: 'USER', entityParam: 'id' })
+  approveDriver(@Param('id', ParseUUIDPipe) id: string, @Request() req: AuthRequest) {
+    return this.onboardingService.reviewDriver(id, { userId: req.user!.userId!, role: req.user!.role! });
+  }
+
+  @Post('drivers/:id/reject')
+  @Roles(...ADMIN_ROLES)
+  @Audited({ action: 'onboarding.driver.reject', entityType: 'USER', entityParam: 'id' })
+  rejectDriver(@Param('id', ParseUUIDPipe) id: string, @Body() dto: RejectApplicationDto, @Request() req: AuthRequest) {
+    return this.onboardingService.reviewDriver(id, { userId: req.user!.userId!, role: req.user!.role! }, dto.reason);
+  }
+
+  @Get('agencies')
+  @Roles(...ADMIN_ROLES)
+  @Header('Cache-Control', 'private, no-store')
+  async listAgencies() {
+    const agencies = await this.onboardingService.list(undefined, 'AGENCY');
+    return agencies.map(({ id, fullName, applicationData, applicationStatus, createdAt }) => ({
+      id, fullName: applicationData?.agencyName || fullName, status: applicationStatus, createdAt,
+    }));
+  }
+
+  @Get('agencies/:id')
+  @Roles(...ADMIN_ROLES)
+  @Header('Cache-Control', 'private, no-store')
+  detailAgency(@Param('id', ParseUUIDPipe) id: string) {
+    return this.onboardingService.driverDetail(id, 'AGENCY');
+  }
+
+  @Post('agencies/:id/notes')
+  @Roles(...ADMIN_ROLES)
+  noteAgency(@Param('id', ParseUUIDPipe) id: string, @Body() dto: DriverApplicationNoteDto, @Request() req: AuthRequest) {
+    return this.onboardingService.addDriverNote(id, req.user!.userId!, dto.text, 'AGENCY');
+  }
+
+  @Post('agencies/:id/approve')
+  @Roles(...ADMIN_ROLES)
+  @Audited({ action: 'onboarding.agency.approve', entityType: 'USER', entityParam: 'id' })
+  approveAgency(@Param('id', ParseUUIDPipe) id: string, @Request() req: AuthRequest) {
+    return this.onboardingService.reviewDriver(id, { userId: req.user!.userId!, role: req.user!.role! }, undefined, 'AGENCY');
+  }
+
+  @Post('agencies/:id/reject')
+  @Roles(...ADMIN_ROLES)
+  @Audited({ action: 'onboarding.agency.reject', entityType: 'USER', entityParam: 'id' })
+  rejectAgency(@Param('id', ParseUUIDPipe) id: string, @Body() dto: RejectApplicationDto, @Request() req: AuthRequest) {
+    return this.onboardingService.reviewDriver(id, { userId: req.user!.userId!, role: req.user!.role! }, dto.reason, 'AGENCY');
   }
 
   // ✅ Approuver une candidature

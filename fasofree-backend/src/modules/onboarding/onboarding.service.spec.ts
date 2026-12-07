@@ -38,12 +38,19 @@ describe('OnboardingService (approve marchand)', () => {
       },
     }) as unknown as User;
 
-  const makeService = (options?: { kycDocs?: unknown[] }) => {
+  const makeService = (options?: { kycDocs?: unknown[]; agency?: boolean; affected?: number }) => {
     const user = makeMerchantUser();
+    if (options?.agency) {
+      user.applicationType = 'AGENCY';
+      user.applicationData = { agencyName: 'Colis Ouaga', agencyAddress: 'Gounghin' };
+    }
+
+    const manager = { update: jest.fn().mockResolvedValue({ affected: options?.affected ?? 1 }) };
 
     const userRepository = {
       findOne: jest.fn().mockResolvedValue(user),
       save: jest.fn().mockImplementation((u: User) => Promise.resolve(u)),
+      manager: { transaction: jest.fn(async work => work(manager)) },
     };
 
     const businessesService = {
@@ -84,8 +91,35 @@ describe('OnboardingService (approve marchand)', () => {
       agenciesService as never,
     );
 
-    return { service, userRepository, businessesService };
+    return { service, userRepository, businessesService, manager, agenciesService };
   };
+
+  const agencyDocuments = [
+    { type: KycDocumentType.IDENTITY_CARD, status: KycStatus.APPROVED },
+    { type: KycDocumentType.COMPANY_REGISTRATION, status: KycStatus.APPROVED },
+  ];
+
+  it('exige une immatriculation validée avant de créer une société', async () => {
+    const { service, agenciesService } = makeService({ agency: true });
+    await expect(service.approve('user-1', moderator)).rejects.toThrow(BadRequestException);
+    expect(agenciesService.create).not.toHaveBeenCalled();
+  });
+
+  it('crée la société vérifiée dans la transaction qui active le compte', async () => {
+    const { service, manager, agenciesService } = makeService({ agency: true, kycDocs: agencyDocuments });
+    await service.approve('user-1', moderator);
+    expect(manager.update).toHaveBeenCalledWith(User, expect.objectContaining({ id: 'user-1' }),
+      expect.objectContaining({ isActive: true, applicationStatus: 'APPROVED' }));
+    expect(agenciesService.create).toHaveBeenCalledWith(expect.objectContaining({
+      name: 'Colis Ouaga', isVerified: true, userId: 'user-1',
+    }), manager);
+  });
+
+  it('ne crée pas de société si le dossier a déjà été traité entre-temps', async () => {
+    const { service, agenciesService } = makeService({ agency: true, kycDocs: agencyDocuments, affected: 0 });
+    await expect(service.approve('user-1', moderator)).rejects.toThrow('déjà été traité');
+    expect(agenciesService.create).not.toHaveBeenCalled();
+  });
 
   it("transmet l'affiche (coverImage) fournie par l'admin au business créé", async () => {
     const { service, businessesService } = makeService();

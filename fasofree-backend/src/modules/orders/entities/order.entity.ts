@@ -289,10 +289,16 @@ export class Order {
   @Column({ type: 'timestamp', nullable: true })
   clientValidatedAt: Date | null;
 
+  @Column({ type: 'timestamptz', nullable: true, select: false })
+  driverSettlementPendingAt: Date | null;
+
   // --- 🚚 ASSIGNATION LIVREUR/COURSIER ---
   @Column({ type: 'varchar', nullable: true })
   @Index()
   driverId: string | null;
+
+  @Column({ type: 'timestamptz', nullable: true })
+  assignedAt: Date | null;
 
   @Column({ type: 'jsonb', nullable: true })
   pickupArrival: { driverId: string; at: string } | null;

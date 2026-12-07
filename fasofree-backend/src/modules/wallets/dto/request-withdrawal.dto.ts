@@ -4,13 +4,15 @@
  */
 
 import {
-  IsNumber,
+  IsInt,
   IsEnum,
   IsPhoneNumber,
   Min,
   IsString,
   IsNotEmpty,
   IsOptional,
+  Matches,
+  MaxLength,
 } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
@@ -43,7 +45,7 @@ export class RequestWithdrawalDto {
     example: 5000,
     description: 'Montant à retirer en FCFA (Minimum 1000 FCFA)',
   })
-  @IsNumber()
+  @IsInt({ message: 'Le retrait doit être exprimé en francs CFA entiers.' })
   @Min(1000, { message: 'Le montant minimum de retrait est de 1000 FCFA.' })
   amountFcfa: number;
 
@@ -68,4 +70,11 @@ export class RequestWithdrawalDto {
   @IsString()
   @IsOptional()
   branchId?: string;
+}
+
+export class ConfirmManualPayoutDto {
+  @IsString()
+  @Matches(/\S/, { message: 'La référence du versement opérateur est obligatoire.' })
+  @MaxLength(128)
+  providerReference: string;
 }

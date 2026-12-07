@@ -412,6 +412,21 @@ export class OrdersController {
     return this.ordersService.clientValidateWithPin(id, userId, dto.pinCode);
   }
 
+  @Post(':id/courier-confirm-pin')
+  @UseGuards(AuthGuard('jwt'), RolesGuard)
+  @Roles(UserRole.DRIVER, UserRole.COURIER)
+  @Throttle({ default: { limit: 5, ttl: 60000 } })
+  async courierConfirmPin(
+    @Param('id') id: string,
+    @Body() dto: ClientValidateDeliveryDto,
+    @NestRequest() req: RequestWithUser,
+  ) {
+    const driverId = req.user?.userId;
+    if (!driverId) throw new UnauthorizedException('Utilisateur non authentifié');
+    const order = await this.ordersService.clientValidateWithPin(id, null, dto.pinCode, driverId);
+    return { id: order.id, status: order.status };
+  }
+
   // ========================================================================
   // ✅ CONFIRMATION DE LIVRAISON (admin / marchand — sans PIN)
   // Le marchand ou l'admin confirme la réception sans saisie de PIN

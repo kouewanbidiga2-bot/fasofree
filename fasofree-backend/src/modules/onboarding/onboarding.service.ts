@@ -5,12 +5,14 @@
 
 import {
   BadRequestException,
+  ConflictException,
   Injectable,
   Logger,
   NotFoundException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { In, Repository } from 'typeorm';
+import { DriverApplicationNote } from './driver-application-note.entity';
 import * as bcrypt from 'bcrypt';
 import { randomBytes } from 'crypto';
 import { User } from '../users/entities/user.entity';
@@ -80,6 +82,64 @@ export class OnboardingService {
     return query.getMany();
   }
 
+  private async findDriverApplication(id: string, type: 'DRIVER' | 'AGENCY' = 'DRIVER') {
+    const user = await this.userRepository.findOneBy({ id, applicationType: type });
+    if (!user?.applicationStatus) throw new NotFoundException('Candidature introuvable.');
+    return user;
+  }
+
+  async pendingDriverCount() {
+    return this.userRepository.countBy({
+      applicationType: 'DRIVER',
+      applicationStatus: In(['PENDING_APPROVAL', 'KYC_APPROVED']),
+    });
+  }
+
+  async driverDetail(id: string, type: 'DRIVER' | 'AGENCY' = 'DRIVER') {
+    const user = await this.findDriverApplication(id, type);
+    const [documents, notes, reviewer] = await Promise.all([
+      this.kycService.mine(id),
+      this.userRepository.manager.find(DriverApplicationNote, {
+        where: { applicationId: id }, order: { createdAt: 'DESC' }, take: 50,
+      }),
+      user.reviewedBy ? this.userRepository.findOne({
+        where: { id: user.reviewedBy }, select: { id: true, fullName: true },
+      }) : null,
+    ]);
+    const authors = notes.length ? await this.userRepository.find({
+      where: { id: In([...new Set(notes.map(note => note.authorId))]) },
+      select: { id: true, fullName: true },
+    }) : [];
+    return {
+      id, fullName: user.fullName, phone: user.phone, email: user.email,
+      status: user.applicationStatus, createdAt: user.createdAt,
+      vehicleType: user.applicationData?.vehicleType ?? user.vehicleType ?? null,
+      agencyName: type === 'AGENCY' ? user.applicationData?.agencyName ?? null : null,
+      agencyAddress: type === 'AGENCY' ? user.applicationData?.agencyAddress ?? null : null,
+      reviewedAt: user.reviewedAt, reviewedBy: reviewer?.fullName ?? user.reviewedBy,
+      rejectionReason: user.rejectionReason,
+      documents: documents.map(({ id: documentId, type, status, rejectionReason }) =>
+        ({ id: documentId, type, status, rejectionReason })),
+      notes: notes.map(({ id: noteId, text, createdAt, authorId }) =>
+        ({ id: noteId, text, createdAt, author: authors.find(author => author.id === authorId)?.fullName ?? authorId })),
+    };
+  }
+
+  async addDriverNote(id: string, authorId: string, text: string, type: 'DRIVER' | 'AGENCY' = 'DRIVER') {
+    await this.findDriverApplication(id, type);
+    await this.userRepository.manager.insert(DriverApplicationNote, {
+      applicationId: id, authorId, text: text.trim(),
+    });
+    return { saved: true };
+  }
+
+  async reviewDriver(id: string, moderator: Moderator, reason?: string, type: 'DRIVER' | 'AGENCY' = 'DRIVER') {
+    await this.findDriverApplication(id, type);
+    if (reason == null) await this.approve(id, moderator);
+    else await this.reject(id, moderator, reason);
+    return { saved: true };
+  }
+
   /**
    * ✅ Approuve une candidature :
    * - active le compte (isActive = true)
@@ -107,11 +167,22 @@ export class OnboardingService {
         'La pièce d\'identité (CNI ou passeport) doit être validée par l\'administration avant l\'approbation.',
       );
     }
+    if (user.applicationType === 'AGENCY' && !approvedTypes.has(KycDocumentType.COMPANY_REGISTRATION)) {
+      throw new BadRequestException('Le justificatif d’immatriculation de la société doit être validé.');
+    }
 
     if (user.applicationType === 'DRIVER') {
       if (!approvedTypes.has(KycDocumentType.DRIVER_LICENSE)) {
         throw new BadRequestException(
           'Le permis de conduire doit être validé par l\'administration avant l\'approbation.',
+        );
+      }
+      if (
+        String(user.applicationData?.vehicleType ?? '').toUpperCase() !== 'BICYCLE' &&
+        !approvedTypes.has(KycDocumentType.VEHICLE_REGISTRATION)
+      ) {
+        throw new BadRequestException(
+          'La carte grise doit être validée avant l’approbation de la candidature.',
         );
       }
     }
@@ -160,17 +231,38 @@ export class OnboardingService {
           ? parsedCommission
           : DEFAULT_AGENCY_COMMISSION_PCT;
 
-      await this.agenciesService.create({
+      await this.userRepository.manager.transaction(async manager => {
+        const claimed = await manager.update(User, {
+          id: user.id, applicationType: 'AGENCY',
+          applicationStatus: In(['PENDING_APPROVAL', 'KYC_APPROVED']),
+        }, {
+          passwordHash: user.passwordHash, isActive: true, role: user.role,
+          applicationStatus: 'APPROVED', reviewedBy: user.reviewedBy, reviewedAt: user.reviewedAt,
+        });
+        if (!claimed.affected) throw new ConflictException('Ce dossier a déjà été traité.');
+        await this.agenciesService.create({
         name: data.agencyName || user.fullName,
         phone: user.phone ?? undefined,
         email: user.email ?? undefined,
         commissionPct,
         isActive: true,
+        isVerified: true,
         userId: user.id,
+        }, manager);
       });
     }
 
-    await this.userRepository.save(user);
+    if (applicationType === 'DRIVER') {
+      const result = await this.userRepository.update({
+        id: user.id, applicationStatus: In(['PENDING_APPROVAL', 'KYC_APPROVED']),
+      }, {
+        passwordHash: user.passwordHash, isActive: true, role: user.role, vehicleType: user.vehicleType,
+        applicationStatus: user.applicationStatus, reviewedBy: user.reviewedBy, reviewedAt: user.reviewedAt,
+      });
+      if (!result.affected) throw new ConflictException('Ce dossier a déjà été traité.');
+    } else if (applicationType !== 'AGENCY') {
+      await this.userRepository.save(user);
+    }
 
     // 🎉 Marchand : e-mail de bienvenue enrichi + code promo
     if (applicationType === 'MERCHANT' && user.email) {
@@ -221,7 +313,17 @@ export class OnboardingService {
     user.reviewedAt = new Date();
     // isActive reste false : le compte ne peut pas se connecter.
 
-    await this.userRepository.save(user);
+    if (user.applicationType === 'DRIVER' || user.applicationType === 'AGENCY') {
+      const result = await this.userRepository.update({
+        id: user.id, applicationStatus: In(['PENDING_APPROVAL', 'KYC_APPROVED']),
+      }, {
+        applicationStatus: user.applicationStatus, rejectionReason: user.rejectionReason,
+        reviewedBy: user.reviewedBy, reviewedAt: user.reviewedAt,
+      });
+      if (!result.affected) throw new ConflictException('Ce dossier a déjà été traité.');
+    } else {
+      await this.userRepository.save(user);
+    }
 
     // ❌ Notification de refus multi-canal (email + push + SMS)
     try {

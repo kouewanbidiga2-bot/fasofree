@@ -4,13 +4,21 @@
  */
 
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { IsOptional, IsString, MaxLength, MinLength } from 'class-validator';
+import { IsOptional, IsString, Matches, MaxLength, MinLength } from 'class-validator';
 
 export class RejectApplicationDto {
   @ApiProperty({ example: 'Pièce d\'identité illisible' })
   @IsString()
   @MinLength(2)
+  @MaxLength(1200)
   reason: string;
+}
+
+export class DriverApplicationNoteDto {
+  @IsString()
+  @Matches(/\S/)
+  @MaxLength(1200)
+  text: string;
 }
 
 export class ApproveApplicationDto {

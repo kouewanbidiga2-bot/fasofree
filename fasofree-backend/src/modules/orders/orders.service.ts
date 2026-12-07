@@ -496,10 +496,11 @@ export class OrdersService {
       OrderStatus.COMPLETED,
     ];
 
-    if (
-      deliveredStates.includes(order.status) &&
-      !deliveredStates.includes(previousStatus)
-    ) {
+    // Pour les colis, la remise signalée ne rend pas le gain disponible.
+    const creditDriver = order.orderType === OrderType.P2P_DELIVERY
+      ? order.status === OrderStatus.COMPLETED && previousStatus !== OrderStatus.COMPLETED
+      : deliveredStates.includes(order.status) && !deliveredStates.includes(previousStatus);
+    if (creditDriver) {
       this.events.emit('order.delivered', order);
     }
 
@@ -2952,6 +2953,7 @@ export class OrdersService {
     orderId: string,
     clientId: string | null,
     pinCode: string,
+    assignedCourierId?: string,
   ): Promise<Order> {
     const queryRunner = this.dataSource.createQueryRunner();
     await queryRunner.connect();
@@ -2973,6 +2975,13 @@ export class OrdersService {
         throw new ForbiddenException('Cette commande ne vous appartient pas');
       }
 
+      if (
+        assignedCourierId &&
+        (order.driverId !== assignedCourierId || order.orderType !== OrderType.P2P_DELIVERY)
+      ) {
+        throw new ForbiddenException('Cette livraison de colis ne vous est pas affectée.');
+      }
+
       if (order.status !== OrderStatus.DELIVERED_PENDING_CONFIRMATION) {
         throw new BadRequestException(
           `La commande n'est pas en attente de confirmation (statut actuel: "${order.status}")`,
@@ -2985,7 +2994,8 @@ export class OrdersService {
       const pinOk =
         !!pinCode &&
         !!expectedCode &&
-        pinCode.length === expectedCode.length &&
+        /^[0-9]{6}$/.test(pinCode) &&
+        /^[0-9]{6}$/.test(expectedCode) &&
         timingSafeEqual(Buffer.from(pinCode), Buffer.from(expectedCode));
       if (!pinOk) {
         throw new BadRequestException('Code invalide. Veuillez réessayer.');
@@ -2993,6 +3003,9 @@ export class OrdersService {
 
       order.clientValidatedAt = new Date();
       order.status = OrderStatus.COMPLETED;
+      if (order.orderType === OrderType.P2P_DELIVERY && order.driverId) {
+        order.driverSettlementPendingAt = order.clientValidatedAt;
+      }
       // ⏱️ Bloc B : filet de sécurité — si la validation livreur a été
       // sautée, la remise est horodatée ici (jamais réécrite sinon).
       this.stampDeliveredAt(order);
@@ -3028,9 +3041,11 @@ export class OrdersService {
         `[Order Completed] Commande #${orderId} validée par le client. Double validation réussie !`,
       );
 
-      this.payoutsService.processAutomaticPayout(saved.id).catch((err) => {
-        this.logger.error(`Erreur Payout après validation #${saved.id}`, err);
-      });
+      if (saved.orderType !== OrderType.P2P_DELIVERY) {
+        this.payoutsService.processAutomaticPayout(saved.id).catch((err) => {
+          this.logger.error(`Erreur Payout après validation #${saved.id}`, err);
+        });
+      }
 
       try {
         await this.analyticsService.invalidateMerchantCache(order.businessId);
@@ -3042,7 +3057,7 @@ export class OrdersService {
 
       return saved;
     } catch (error) {
-      await queryRunner.rollbackTransaction();
+      if (queryRunner.isTransactionActive) await queryRunner.rollbackTransaction();
       throw error;
     } finally {
       await queryRunner.release();

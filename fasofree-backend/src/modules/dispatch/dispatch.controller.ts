@@ -127,14 +127,27 @@ export class DispatchController {
       id: orderId, driverId, status: In([...ACTIVE_DELIVERY_STATUSES]),
     });
     if (!order) throw new ForbiddenException('Cette course active ne vous est pas attribuée.');
+    if (order.orderType === OrderType.P2P_DELIVERY) {
+      await this.dataSource.query(
+        `INSERT INTO dashboard_cases ("orderId", reason, details, "reportedAt")
+         VALUES ($1,$2,$3,NOW()) ON CONFLICT ("orderId") DO UPDATE
+         SET reason = EXCLUDED.reason, details = EXCLUDED.details, "reportedAt" = EXCLUDED."reportedAt",
+             "ownerId" = CASE WHEN dashboard_cases."resolvedAt" IS NULL THEN dashboard_cases."ownerId" ELSE NULL END,
+             "escalatedAt" = CASE WHEN dashboard_cases."resolvedAt" IS NULL THEN dashboard_cases."escalatedAt" ELSE NULL END,
+             "resolvedAt" = NULL`,
+        [orderId, dto.reason, dto.details?.trim() || null],
+      );
+    }
     const team = await this.userRepository.find({
       where: { role: In([UserRole.SUPPORT, UserRole.ADMIN, UserRole.SUPER_ADMIN]), isActive: true },
       select: { id: true },
     });
-    if (!team.length) throw new ServiceUnavailableException('Aucun agent de support n’est actuellement joignable.');
+    if (!team.length && order.orderType !== OrderType.P2P_DELIVERY) {
+      throw new ServiceUnavailableException('Aucun agent de support n’est actuellement joignable.');
+    }
     const reference = order.trackingReference ?? order.id;
     const details = dto.details?.trim();
-    await this.notifications.sendToUsers(
+    if (team.length) await this.notifications.sendToUsers(
       team.map(agent => agent.id),
       'Assistance coursier',
       [`Course ${reference}`, dto.reason, details].filter(Boolean).join(' · '),
@@ -365,6 +378,7 @@ export class DispatchController {
 
       const previousStatus = order.status;
       order.driverId = driverId;
+      order.assignedAt ??= new Date();
       // READY_FOR_PICKUP → DRIVER_ASSIGNED, sinon → PROCESSING
       order.status = isP2p || order.status === OrderStatus.READY_FOR_PICKUP
         ? OrderStatus.DRIVER_ASSIGNED
