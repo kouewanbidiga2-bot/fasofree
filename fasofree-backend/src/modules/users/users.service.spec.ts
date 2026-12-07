@@ -6,6 +6,27 @@
 import { BadRequestException, ForbiddenException } from '@nestjs/common';
 import { UsersService } from './users.service';
 import { UserRole } from './entities/user-role.enum';
+import * as bcrypt from 'bcrypt';
+
+describe('UsersService.resetPassword', () => {
+  it('consomme le lien lors de la mise à jour du mot de passe et refuse sa réutilisation', async () => {
+    const update = jest.fn().mockResolvedValueOnce({ affected: 1 }).mockResolvedValueOnce({ affected: 0 });
+    const service = new UsersService({ update } as never, {} as never);
+    const token = 'a'.repeat(64);
+    const newPassword = 'mot-de-passe-fictif-pour-le-test';
+
+    await expect(service.resetPassword(token, newPassword)).resolves.toEqual({
+      message: 'Mot de passe réinitialisé avec succès',
+    });
+    const [criteria, changes] = update.mock.calls[0];
+    expect(criteria.passwordResetToken).toBe(token);
+    expect(criteria.passwordResetExpires.type).toBe('moreThan');
+    expect(changes.passwordResetToken).toBeNull();
+    expect(changes.passwordResetExpires).toBeNull();
+    await expect(bcrypt.compare(newPassword, changes.passwordHash)).resolves.toBe(true);
+    await expect(service.resetPassword(token, newPassword)).rejects.toBeInstanceOf(ForbiddenException);
+  });
+});
 
 /**
  * Régression : « activer » un compte depuis l'onglet Utilisateurs ne doit

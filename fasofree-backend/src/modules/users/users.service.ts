@@ -5,7 +5,7 @@
 
 import { Injectable, NotFoundException, ConflictException, ForbiddenException, BadRequestException, Logger, OnModuleInit } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, In } from 'typeorm';
+import { Repository, In, MoreThan } from 'typeorm';
 import * as bcrypt from 'bcrypt';
 import { randomBytes, randomInt } from 'crypto';
 import { isRetiredAdminPassword } from '../auth/retired-admin-password';
@@ -470,12 +470,14 @@ export class UsersService implements OnModuleInit {
       return null;
     }
 
-    const token = require('crypto').randomBytes(32).toString('hex');
+    const token = randomBytes(32).toString('hex');
     const expires = new Date(Date.now() + 3600000); // 1 heure
 
-    (user as any).passwordResetToken = token;
-    (user as any).passwordResetExpires = expires;
-    await this.userRepository.save(user);
+    const result = await this.userRepository.update(user.id, {
+      passwordResetToken: token,
+      passwordResetExpires: expires,
+    });
+    if (!result.affected) return null;
 
     return { token, fullName: user.fullName || email };
   }
@@ -484,30 +486,17 @@ export class UsersService implements OnModuleInit {
    * 🔑 Réinitialiser le mot de passe avec un token valide.
    */
   async resetPassword(token: string, newPassword: string): Promise<{ message: string }> {
-    const user = await this.userRepository
-      .createQueryBuilder('user')
-      .where('user."passwordResetToken" = :token', { token })
-      .getOne();
-
-    if (!user) {
-      throw new ForbiddenException('Token de réinitialisation invalide');
-    }
-
-    if (
-      !(user as any).passwordResetExpires ||
-      new Date((user as any).passwordResetExpires) < new Date()
-    ) {
-      throw new ForbiddenException('Token de réinitialisation expiré');
-    }
-
     if (isRetiredAdminPassword(newPassword)) {
       throw new BadRequestException('Choisissez un nouveau mot de passe différent des anciens mots de passe administrateur.');
     }
-    const hashedPassword = await bcrypt.hash(newPassword, 10);
-    (user as any).passwordHash = hashedPassword;
-    (user as any).passwordResetToken = null;
-    (user as any).passwordResetExpires = null;
-    await this.userRepository.save(user);
+    const passwordHash = await bcrypt.hash(newPassword, 10);
+    const result = await this.userRepository.update(
+      { passwordResetToken: token, passwordResetExpires: MoreThan(new Date()) },
+      { passwordHash, passwordResetToken: null, passwordResetExpires: null },
+    );
+    if (!result.affected) {
+      throw new ForbiddenException('Ce lien de réinitialisation est invalide ou expiré. Demandez un nouveau lien.');
+    }
 
     return { message: 'Mot de passe réinitialisé avec succès' };
   }

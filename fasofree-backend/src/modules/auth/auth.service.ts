@@ -528,10 +528,10 @@ export class AuthService {
 
   // 🔑 6. Réinitialiser le mot de passe avec le token
   async resetPassword(token: string, newPassword: string) {
-    if (!token || !newPassword) {
-      throw new BadRequestException('Token et nouveau mot de passe requis');
+    if (typeof token !== 'string' || !/^[a-f0-9]{64}$/.test(token)) {
+      throw new BadRequestException('Ce lien de réinitialisation est invalide. Demandez un nouveau lien.');
     }
-    if (newPassword.length < 8) {
+    if (typeof newPassword !== 'string' || newPassword.length < 8) {
       throw new BadRequestException(
         'Le mot de passe doit contenir au moins 8 caractères',
       );
