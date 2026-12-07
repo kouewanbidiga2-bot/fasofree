@@ -13,7 +13,7 @@ import {
   Logger,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { IsNull, Not, Raw, Repository } from 'typeorm';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 import * as bcrypt from 'bcrypt';
@@ -24,6 +24,7 @@ import { Brand } from '../brands/entities/brand.entity';
 import { Business } from '../businesses/entities/business.entity';
 import { RegisterDto } from './dto/register.dto';
 import { LoginDto } from './dto/login.dto';
+import { AccountSpace, accountRoles } from './dto/account-space';
 import { ApplyDto } from './dto/apply.dto';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { USER_REGISTERED } from '../promotions/events/promotion.events';
@@ -43,6 +44,9 @@ const KYC_FILE_FIELDS: Record<string, KycDocumentType> = {
   vehicleRegistration: KycDocumentType.VEHICLE_REGISTRATION,
   companyRegistration: KycDocumentType.COMPANY_REGISTRATION,
 };
+
+const emailMatch = (email: string) =>
+  Raw(column => `LOWER(${column}) = :normalizedEmail`, { normalizedEmail: email.trim().toLowerCase() });
 
 @Injectable()
 export class AuthService {
@@ -76,7 +80,10 @@ export class AuthService {
 
     // Vérifier si l'email ou le téléphone existe déjà
     const existingUser = await this.userRepository.findOne({
-      where: [{ email: dto.email }, { phone: dto.phone }],
+      where: [
+        { email: emailMatch(dto.email), role: UserRole.CLIENT },
+        { phone: dto.phone, role: UserRole.CLIENT },
+      ],
     });
 
     if (existingUser) {
@@ -94,7 +101,7 @@ export class AuthService {
     // créés que par un SUPER_ADMIN connecté via POST /users.
     const user = this.userRepository.create({
       fullName: dto.fullName,
-      email: dto.email,
+      email: dto.email.trim().toLowerCase(),
       phone: dto.phone,
       passwordHash,
       role: UserRole.CLIENT,
@@ -239,65 +246,17 @@ export class AuthService {
       }
     }
 
-    // 👤 Utilisateur déjà inscrit ? La candidature est rattachée à son compte
-    // existant (après vérification du mot de passe) sans écraser son rôle ni
-    // son accès client. Le rôle marchand/livreur sera posé à l'approbation.
+    // Une candidature et un compte client ont des identifiants de compte distincts.
     const existingUser = await this.userRepository.findOne({
-      where: [{ email: dto.email }, { phone: dto.phone }],
+      where: [
+        { email: emailMatch(dto.email), role: Not(UserRole.CLIENT) },
+        { phone: dto.phone, role: Not(UserRole.CLIENT) },
+        { email: emailMatch(dto.email), role: UserRole.CLIENT, applicationType: Not(IsNull()) },
+        { phone: dto.phone, role: UserRole.CLIENT, applicationType: Not(IsNull()) },
+      ],
     });
-
     if (existingUser) {
-      // 🏪 / 🏍️ Un compte marchand ou livreur existe déjà avec cet email →
-      // pas de nouvelle candidature : il se connecte avec son code PIN.
-      if (
-        existingUser.role === UserRole.BUSINESS_ADMIN ||
-        existingUser.role === UserRole.DRIVER ||
-        existingUser.role === UserRole.COURIER ||
-        (existingUser.role === UserRole.AGENCY && existingUser.isActive)
-      ) {
-        throw new ConflictException(
-          'Un compte marchand ou livreur existe déjà avec cet email. Connectez-vous avec votre code PIN.',
-        );
-      }
-
-      const passwordMatches = existingUser.passwordHash
-        ? await bcrypt.compare(dto.password, existingUser.passwordHash)
-        : false;
-      if (!passwordMatches) {
-        throw new ConflictException(
-          'Un compte existe déjà avec cet email ou ce numéro de téléphone',
-        );
-      }
-      if (existingUser.applicationStatus === 'PENDING_APPROVAL') {
-        throw new ConflictException(
-          'Une candidature est déjà en cours d’examen pour ce compte',
-        );
-      }
-
-      existingUser.applicationStatus = 'PENDING_APPROVAL';
-      existingUser.applicationType = dto.role;
-      existingUser.applicationData = applicationData;
-      await this.userRepository.save(existingUser);
-
-      // ⚖️ Preuve d'acceptation des documents légaux (case à cocher).
-      await this.recordOnboardingAcceptances(existingUser.id, acceptedDocs, ip);
-
-      // 📎 Documents KYC fournis dans la candidature
-      if (files) {
-        for (const [field, type] of Object.entries(KYC_FILE_FIELDS)) {
-          const uploaded = files[field];
-          if (uploaded && uploaded.length > 0) {
-            await this.kycService.submit(existingUser.id, type, uploaded[0]);
-          }
-        }
-      }
-
-      return {
-        message:
-          'Candidature envoyée avec succès. Notre équipe examine votre dossier ; vous serez notifié après validation.',
-        applicationId: existingUser.id,
-        role: dto.role,
-      };
+      throw new ConflictException('Un compte professionnel existe déjà avec cet e-mail ou ce téléphone.');
     }
 
     const salt = await bcrypt.genSalt(10);
@@ -305,7 +264,7 @@ export class AuthService {
 
     const user = this.userRepository.create({
       fullName: dto.fullName,
-      email: dto.email,
+      email: dto.email.trim().toLowerCase(),
       phone: dto.phone,
       passwordHash,
       role: targetRole,
@@ -384,10 +343,12 @@ export class AuthService {
       qb.where('LOWER(user.email) = LOWER(:identifier)', { identifier });
     }
 
-    const user = await qb.getOne();
+    const user = await qb
+      .andWhere('user.role IN (:...roles)', { roles: accountRoles[dto.space ?? 'client'] })
+      .getOne();
 
     if (!user || !user.passwordHash) {
-      throw new UnauthorizedException('Identifiants invalides');
+      throw new UnauthorizedException('Identifiants invalides pour cet espace.');
     }
 
     // Vérification du mot de passe
@@ -497,8 +458,8 @@ export class AuthService {
   }
 
   // 🔑 5. Demande de réinitialisation du mot de passe
-  async forgotPassword(email: string): Promise<void> {
-    const result = await this.usersService.generatePasswordResetToken(email);
+  async forgotPassword(email: string, space: AccountSpace = 'client'): Promise<void> {
+    const result = await this.usersService.generatePasswordResetToken(email, accountRoles[space]);
     if (!result) {
       // Ne jamais révéler si l'email existe ou non (sécurité)
       return;
@@ -508,7 +469,7 @@ export class AuthService {
       this.configService.get<string>('CLIENT_URL') ||
       'https://www.fasofree.site'
     ).replace(/\/+$/, '');
-    const resetUrl = `${base}/auth?token=${result.token}`;
+    const resetUrl = `${base}/auth?space=${space}&token=${result.token}`;
 
     try {
       const sent = await this.emailService.sendPasswordResetEmail(

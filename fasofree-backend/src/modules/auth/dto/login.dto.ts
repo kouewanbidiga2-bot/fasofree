@@ -4,7 +4,8 @@
  */
 
 import { ApiProperty } from '@nestjs/swagger';
-import { IsString, MinLength } from 'class-validator';
+import { IsIn, IsOptional, IsString, MinLength } from 'class-validator';
+import { accountSpaces, type AccountSpace } from './account-space';
 
 export class LoginDto {
   @ApiProperty({ example: 'client@fasofree.bf', description: 'Email ou numéro de téléphone' })
@@ -15,4 +16,8 @@ export class LoginDto {
   @IsString()
   @MinLength(8)
   password: string;
+
+  @IsOptional()
+  @IsIn(accountSpaces)
+  space?: AccountSpace;
 }

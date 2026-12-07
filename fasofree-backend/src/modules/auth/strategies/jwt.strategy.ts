@@ -53,6 +53,9 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     if (!user.isActive) {
       throw new UnauthorizedException('Ce compte est désactivé');
     }
+    if (payload.role !== user.role) {
+      throw new UnauthorizedException('Le rôle de ce compte a changé. Reconnectez-vous.');
+    }
 
     const result: Record<string, any> = { userId: user.id, role: user.role };
 

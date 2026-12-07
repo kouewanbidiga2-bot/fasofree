@@ -5,6 +5,7 @@
 
 import {
   Controller,
+  BadRequestException,
   Post,
   Body,
   HttpCode,
@@ -21,6 +22,7 @@ import { Throttle } from '@nestjs/throttler';
 import { AuthService } from './auth.service';
 import { RegisterDto } from './dto/register.dto';
 import { LoginDto } from './dto/login.dto';
+import { accountSpaces, type AccountSpace } from './dto/account-space';
 import { ApplyDto } from './dto/apply.dto';
 import { AuthGuard } from '@nestjs/passport';
 import { ApiOperation, ApiTags, ApiBearerAuth, ApiConsumes } from '@nestjs/swagger';
@@ -83,8 +85,11 @@ export class AuthController {
   @Post('forgot-password')
   @Throttle({ default: { limit: 3, ttl: 300000 } })
   @ApiOperation({ summary: 'Demander un lien de réinitialisation du mot de passe' })
-  async forgotPassword(@Body('email') email: string) {
-    await this.authService.forgotPassword(email);
+  async forgotPassword(@Body('email') email: string, @Body('space') space: AccountSpace = 'client') {
+    if (typeof email !== 'string' || !email.trim() || !accountSpaces.includes(space)) {
+      throw new BadRequestException('Adresse e-mail ou espace invalide.');
+    }
+    await this.authService.forgotPassword(email, space);
     return { message: 'Si cet email existe, un lien de réinitialisation a été envoyé.' };
   }
 

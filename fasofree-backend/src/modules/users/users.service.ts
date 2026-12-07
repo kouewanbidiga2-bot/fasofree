@@ -5,7 +5,7 @@
 
 import { Injectable, NotFoundException, ConflictException, ForbiddenException, BadRequestException, Logger, OnModuleInit } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, In, MoreThan } from 'typeorm';
+import { Repository, In, MoreThan, Raw, Not } from 'typeorm';
 import * as bcrypt from 'bcrypt';
 import { randomBytes, randomInt } from 'crypto';
 import { isRetiredAdminPassword } from '../auth/retired-admin-password';
@@ -67,6 +67,7 @@ export class UsersService implements OnModuleInit {
     const existing = await this.userRepository
       .createQueryBuilder('user')
       .where('user.email = :email', { email })
+      .andWhere('user.id = :id', { id: MASTER_SUPER_ADMIN.id })
       .getOne();
 
     if (existing) {
@@ -134,7 +135,7 @@ export class UsersService implements OnModuleInit {
   private async ensureCollaboratorAccount(): Promise<void> {
     const { email, fullName, phone } = COLLABORATOR_SUPER_ADMIN;
 
-    const existing = await this.userRepository.findOne({ where: { email } });
+    const existing = await this.userRepository.findOne({ where: { email, role: UserRole.SUPER_ADMIN } });
     if (existing) {
       if (existing.fullName !== fullName) {
         existing.fullName = fullName;
@@ -463,8 +464,10 @@ export class UsersService implements OnModuleInit {
   /**
    * 🔑 Réinitialisation du mot de passe : générer un token de réinitialisation.
    */
-  async generatePasswordResetToken(email: string): Promise<{ token: string; fullName: string } | null> {
-    const user = await this.userRepository.findOne({ where: { email } });
+  async generatePasswordResetToken(email: string, roles: UserRole[]): Promise<{ token: string; fullName: string } | null> {
+    const user = await this.userRepository.findOne({
+      where: { email: Raw(column => `LOWER(${column}) = :email`, { email: email.trim().toLowerCase() }), role: In(roles) },
+    });
     if (!user) {
       // Ne pas révéler si l'email existe ou non (sécurité)
       return null;
@@ -554,7 +557,10 @@ export class UsersService implements OnModuleInit {
           "L'email du compte collaborateur ne peut pas être modifié",
         );
       }
-      const existing = await this.userRepository.findOne({ where: { email: data.email } });
+      const existing = await this.userRepository.findOne({ where: {
+        email: Raw(column => `LOWER(${column}) = :email`, { email: data.email.trim().toLowerCase() }),
+        role: user.role === UserRole.CLIENT ? UserRole.CLIENT : Not(UserRole.CLIENT),
+      } });
       if (existing) {
         throw new ConflictException(`L'adresse email ${data.email} est déjà utilisée.`);
       }
@@ -562,7 +568,9 @@ export class UsersService implements OnModuleInit {
     }
 
     if (data.phone && data.phone !== user.phone) {
-      const existing = await this.userRepository.findOne({ where: { phone: data.phone } });
+      const existing = await this.userRepository.findOne({ where: {
+        phone: data.phone, role: user.role === UserRole.CLIENT ? UserRole.CLIENT : Not(UserRole.CLIENT),
+      } });
       if (existing) {
         throw new ConflictException(`Le numéro ${data.phone} est déjà utilisé.`);
       }

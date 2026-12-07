@@ -1,5 +1,7 @@
 import { BadRequestException, ForbiddenException } from '@nestjs/common';
 import { UserRole } from '../users/entities/user-role.enum';
+import { DeliveryAgency } from '../dispatch/entities/delivery-agency.entity';
+import { Notification } from '../notifications/entities/notification.entity';
 import { CreateTour } from './tour.dto';
 import { Tour, TourRecipient } from './tour.entity';
 import { ToursService } from './tours.service';
@@ -45,17 +47,18 @@ function payload(): CreateTour {
 function setup() {
   const tours = { findOneBy: jest.fn().mockResolvedValue(null) };
   const recipients = { findOneBy: jest.fn() };
+  const users = { findOneBy: jest.fn() };
   const db = { transaction: jest.fn().mockResolvedValue(undefined) };
   const service = new ToursService(
     tours as never,
     recipients as never,
-    {} as never,
+    users as never,
     db as never,
-    {} as never,
+    { get: jest.fn() } as never,
     {} as never,
     {} as never,
   );
-  return { service, db, tours, recipients };
+  return { service, db, tours, recipients, users };
 }
 
 describe('Tournées programmées', () => {
@@ -86,6 +89,40 @@ describe('Tournées programmées', () => {
     await expect(service.assign(client, first, second)).rejects.toThrow(
       ForbiddenException,
     );
+  });
+
+  it.each([true, false])('contrôle le dossier de la société avant affectation (vérifiée : %s)', async (verified) => {
+    const { service, db, tours, users } = setup();
+    const { id, departureAt, ...details } = payload();
+    const direction = { userId: 'direction-test', role: UserRole.SUPER_ADMIN };
+    tours.findOneBy.mockResolvedValue({
+      id, details, departureAt: new Date(departureAt), status: 'requested', ownerId: first,
+    });
+    users.findOneBy.mockResolvedValue({ id: second, role: UserRole.AGENCY });
+    const manager = {
+      findOne: jest.fn().mockResolvedValue(verified ? { userId: second } : null),
+      update: jest.fn().mockResolvedValue({ affected: 1 }),
+      insert: jest.fn().mockResolvedValue(undefined),
+    };
+    db.transaction.mockImplementation(async (work) => work(manager));
+
+    const assignment = service.assign(direction, id, second);
+    if (verified) {
+      await expect(assignment).resolves.toEqual({ id });
+      expect(manager.update).toHaveBeenCalledWith(Tour, { id, status: 'requested' },
+        expect.objectContaining({ status: 'assigned', providerId: second }));
+      expect(manager.insert).toHaveBeenCalledWith(TourRecipient,
+        details.stops.map(stop => ({ tourId: id, stopId: stop.id, sms: 'disabled', etaAt: null })));
+      expect(manager.insert).toHaveBeenCalledWith(Notification, expect.objectContaining({ userId: second }));
+      expect(manager.insert).toHaveBeenCalledWith(Notification, expect.objectContaining({ userId: first }));
+    } else {
+      await expect(assignment).rejects.toThrow(BadRequestException);
+      expect(manager.update).not.toHaveBeenCalled();
+      expect(manager.insert).not.toHaveBeenCalled();
+    }
+    expect(manager.findOne).toHaveBeenCalledWith(DeliveryAgency, expect.objectContaining({
+      where: { userId: second, isActive: true, isVerified: true },
+    }));
   });
 
   it('limite le lien SMS à la position de son destinataire', async () => {

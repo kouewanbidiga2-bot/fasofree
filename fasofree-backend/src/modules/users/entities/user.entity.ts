@@ -47,12 +47,12 @@ export class User {
   @Column({ type: 'varchar', length: 100 })
   fullName: string;
 
-  @Column({ type: 'varchar', unique: true, length: 150 })
+  @Column({ type: 'varchar', length: 150 })
   email: string;
 
   // Nullable : un compte peut n'avoir que son email (ex. superadmin
   // collaborateur, aucun numéro libre — l'unicité reste sur la colonne).
-  @Column({ type: 'varchar', unique: true, length: 20, nullable: true })
+  @Column({ type: 'varchar', length: 20, nullable: true })
   phone: string | null;
 
   // 💰 NUMÉRO MOBILE MONEY DÉDIÉ AUX PAIEMENTS (retraits / dépôts)
