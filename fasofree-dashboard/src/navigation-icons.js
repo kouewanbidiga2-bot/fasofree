@@ -20,6 +20,7 @@ const shapes = {
   "/equipe":
     '<circle cx="9" cy="8" r="3"/><path d="M3 19v-2a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v2M17 6a3 3 0 0 1 0 6m1 2c2 .3 3 1.7 3 3.5V19"/>',
   "/acces": '<circle cx="8" cy="12" r="4"/><path d="M12 12h9m-3 0v3m-3-3v2"/>',
+  "/utilisateurs": '<circle cx="9" cy="8" r="3"/><path d="M3 19v-2a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v2M17 6a3 3 0 0 1 0 6m1 2c2 .3 3 1.7 3 3.5V19"/>',
   "/diffusions":
     '<path d="m4 10 14-5v14L4 14zm0 0H3v4h1m4 1 2 6h3l-2-5m10-6v4"/>',
   spaces:
