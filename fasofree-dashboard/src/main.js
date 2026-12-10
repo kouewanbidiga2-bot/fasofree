@@ -17,6 +17,7 @@ import { navigationIcon } from "./navigation-icons.js";
 import { mountApplications } from "./applications.js";
 import { mountManualPayouts } from "./manual-payouts.js";
 import { mountTours } from "./tours.js";
+import { mountUsers } from "./users.js";
 
 const app = document.querySelector("#app");
 const tokenKey = "koliwa_dashboard_session";
@@ -51,6 +52,7 @@ const nav = [
   ["/diagnostic", "Diagnostic", ["ceo", "tech"]],
   ["/equipe", "Équipe"],
   ["/acces", "Accès de l’équipe", ["ceo"]],
+  ["/utilisateurs", "Utilisateurs", ["ceo", "operations", "support"]],
   ["/diffusions", "Diffusions", ["ceo", "operations", "support", "marketing"]],
 ];
 const status = {
@@ -443,6 +445,7 @@ function render() {
     "/livreurs": () => drivers(run),
     "/equipe": () => team(run),
     "/acces": () => team(run, true),
+    "/utilisateurs": () => mountUsers(screen(), { request, esc, isCurrent: () => run === revision, canManage: hasSeat("ceo") }),
     "/diffusions": () => broadcasts(run),
   };
   const load = () => pages[path]();
