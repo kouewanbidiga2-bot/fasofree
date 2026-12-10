@@ -625,6 +625,7 @@ export class UsersService implements OnModuleInit {
     role?: string;
     search?: string;
     applicationStatus?: string;
+    isActive?: boolean;
     page?: number;
     limit?: number;
   }): Promise<{ items: User[]; total: number; page: number; limit: number }> {
@@ -645,6 +646,9 @@ export class UsersService implements OnModuleInit {
       qb.andWhere('u.applicationStatus = :applicationStatus', {
         applicationStatus: options.applicationStatus,
       });
+    }
+    if (options?.isActive !== undefined) {
+      qb.andWhere('u.isActive = :isActive', { isActive: options.isActive });
     }
     if (options?.search) {
       qb.andWhere(

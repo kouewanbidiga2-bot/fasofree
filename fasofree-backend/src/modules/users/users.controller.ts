@@ -188,6 +188,7 @@ export class UsersController {
     @Query('role') role?: string,
     @Query('search') search?: string,
     @Query('applicationStatus') applicationStatus?: string,
+    @Query('isActive') isActive?: string,
     @Query('page') page?: string,
     @Query('limit') limit?: string,
   ) {
@@ -195,6 +196,10 @@ export class UsersController {
       role: role || undefined,
       search: search || undefined,
       applicationStatus: applicationStatus || undefined,
+      isActive:
+        isActive === undefined
+          ? undefined
+          : isActive.toLowerCase() === 'true',
       page: page ? Number(page) : undefined,
       limit: limit ? Number(limit) : undefined,
     });
