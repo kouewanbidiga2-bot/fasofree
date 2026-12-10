@@ -75,9 +75,20 @@ try {
   }
 
   async sendApprovalEmail(email: string, userName: string, role: string, tempPassword: string): Promise<boolean> {
-    const roleLabel = role === 'DRIVER' ? 'Livreur' : 'Marchand';
-    // Lien vers le dashboard métier (marchand → racine admin, livreur → /livreur)
-    const dashboardUrl = role === 'DRIVER' ? `${this.adminUrl}/livreur` : this.adminUrl;
+    const roleLabel =
+      role === 'DRIVER'
+        ? 'Livreur'
+        : role === 'AGENCY'
+          ? 'Société de livraison'
+          : role === 'MERCHANT'
+            ? 'Commerçant'
+            : 'Partenaire';
+    // Lien vers la plateforme du candidat selon son rôle :
+    // - Livreur   → application livreur (/livreur)
+    // - Société   → tableau de bord société (racine admin, vue AGENCY)
+    // - Commerçant/Partenaire → tableau de bord (racine admin)
+    const dashboardUrl =
+      role === 'DRIVER' ? `${this.adminUrl}/livreur` : this.adminUrl;
     const html = '<div style="font-family:Arial,sans-serif;max-width:600px;margin:0 auto;padding:20px"><div style="background:#C1652E;color:white;padding:20px;text-align:center;border-radius:8px 8px 0 0"><h1 style="margin:0;font-size:24px">Bienvenue sur Koliwa !</h1></div><div style="background:#FAF6F1;padding:30px;border-radius:0 0 8px 8px"><p>Bonjour <strong>' + this.escapeHtml(userName) + '</strong>,</p><p>Felicitations ! Votre candidature de <strong>' + this.escapeHtml(roleLabel) + '</strong> a ete <strong style="color:#5C6B3C">approuvee</strong>.</p><div style="background:white;padding:20px;border-radius:8px;margin:20px 0;border:1px solid #E8E0D8"><p style="margin:0 0 10px 0"><strong>Email :</strong> ' + this.escapeHtml(email) + '</p><p style="margin:0"><strong>Mot de passe temporaire :</strong> <code style="background:#f4f4f4;padding:2px 6px;border-radius:4px;color:#C1652E;font-weight:bold">' + this.escapeHtml(tempPassword) + '</code></p></div><p>Connectez-vous des maintenant et modifiez votre mot de passe depuis votre profil.</p><a href="' + dashboardUrl + '" style="display:inline-block;background:#C1652E;color:white;padding:12px 24px;text-decoration:none;border-radius:6px;margin-top:10px">Accéder à mon dashboard</a></div><p style="text-align:center;color:#999;font-size:12px;margin-top:20px">Koliwa - Marketplace & Livraison, Ouagadougou</p></div>';
     return this.sendEmail(email, 'Koliwa - Votre compte ' + roleLabel + ' est approuve !', html);
   }
