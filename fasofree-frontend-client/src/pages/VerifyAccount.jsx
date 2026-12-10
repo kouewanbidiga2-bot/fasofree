@@ -9,7 +9,7 @@ import { Shield, ArrowLeft, RefreshCw, CheckCircle, Loader2 } from 'lucide-react
 import { api } from '../services/api';
 import useAuthStore from '../store/authStore';
 
-const OTP_LENGTH = 6;
+const OTP_LENGTH = 8;
 
 const VerifyAccount = () => {
   const navigate = useNavigate();
@@ -143,7 +143,7 @@ const VerifyAccount = () => {
           </div>
           <h1 className="text-2xl font-semibold text-[#2D2A26] mb-2">Vérifiez votre compte</h1>
           <p className="text-sm text-[#7B5C4C]">
-            Un code à 6 chiffres a été envoyé à<br />
+            Un code à 8 chiffres a été envoyé à<br />
             <span className="font-medium text-text-primary">{email || 'votre adresse'}</span>
           </p>
         </div>

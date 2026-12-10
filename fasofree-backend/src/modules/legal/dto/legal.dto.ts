@@ -46,8 +46,8 @@ export class RecordAcceptanceDto {
 
 /** Corps de POST /legal/contracts/sign (code OTP de signature). */
 export class SignContractDto {
-  @ApiProperty({ example: '123456', description: 'Code OTP à 6 chiffres reçu par email/SMS' })
+  @ApiProperty({ example: '12345678', description: 'Code OTP à 8 chiffres reçu par email/SMS' })
   @IsString()
-  @Matches(/^\d{6}$/, { message: 'Code OTP attendu : 6 chiffres' })
+  @Matches(/^\d{8}$/, { message: 'Code OTP attendu : 8 chiffres' })
   code: string;
 }

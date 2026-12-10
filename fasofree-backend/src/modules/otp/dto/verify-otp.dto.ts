@@ -12,9 +12,9 @@ export class VerifyOtpDto {
   @IsNotEmpty()
   userId: string;
 
-  @ApiProperty({ description: 'Code OTP à 6 chiffres', example: '123456' })
+  @ApiProperty({ description: 'Code OTP à 8 chiffres', example: '12345678' })
   @IsString()
   @IsNotEmpty()
-  @Matches(/^\d{6}$/, { message: 'Le code OTP doit contenir exactement 6 chiffres' })
+  @Matches(/^\d{8}$/, { message: 'Le code OTP doit contenir exactement 8 chiffres' })
   code: string;
 }

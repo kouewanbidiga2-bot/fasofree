@@ -29,7 +29,7 @@ describe('AuthService — connexions par espace', () => {
     };
     const tokens = { sign: jest.fn(({ sub }) => sub) };
     const service = new AuthService(
-      { createQueryBuilder: () => query } as never,
+      { createQueryBuilder: () => query, update: jest.fn() } as never,
       {} as never, {} as never, tokens as never, {} as never,
       { isVipActive: async () => false } as never,
       {} as never, {} as never, {} as never, {} as never, {} as never, {} as never,

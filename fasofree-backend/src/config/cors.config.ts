@@ -37,12 +37,12 @@ const DEV_ORIGINS = [
 ];
 
 // Patterns autorisés en production : apex fasofree.site, sous-domaines
-// fasofree.site, frontends Vercel et backends Render.
+// fasofree.site, et déploiements Vercel/Render connus uniquement.
 const PROD_PATTERNS = [
   /^https:\/\/(www\.)?fasofree\.site$/,
   /\.fasofree\.site$/,
-  /\.vercel\.app$/,
-  /\.onrender\.com$/,
+  /^https:\/\/(fasofree-frontend|fasofree-frontend-client|koliwa-equipe)\.vercel\.app$/,
+  /^https:\/\/(fasofree-3nh8|fasofree-admin|fasofree-client)\.onrender\.com$/,
 ];
 
 /**

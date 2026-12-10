@@ -11,6 +11,8 @@ import { APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
 
 import { getDatabaseConfig } from './config/database.config';
 import { RedisModule } from './core/redis/redis.module';
+import { REDIS_CLIENT } from './core/redis/redis.module';
+import { RedisThrottlerStorage } from './core/throttler/redis-throttler.storage';
 import { AuthModule } from './modules/auth/auth.module';
 import { UsersModule } from './modules/users/users.module';
 import { BusinessesModule } from './modules/businesses/businesses.module';
@@ -79,17 +81,19 @@ import { ToursModule } from './modules/tours/tours.module';
     ScheduleModule.forRoot(),
 
     // 🛡️ Protection Anti-Spam / Rate Limiting (par IP)
-    // Fenêtre (THROTTLE_TTL_MS) et limite (THROTTLE_LIMIT) configurables par
-    // variable d'environnement (défauts : 60s / 100 req — comportement historique).
+    // Stockage Redis si disponible (multi-instances), sinon mémoire.
     ThrottlerModule.forRootAsync({
-      imports: [ConfigModule],
-      inject: [ConfigService],
-      useFactory: (config: ConfigService) => [
-        {
-          ttl: Number(config.get<string>('THROTTLE_TTL_MS') || 60000),
-          limit: Number(config.get<string>('THROTTLE_LIMIT') || 100),
-        },
-      ],
+      imports: [ConfigModule, RedisModule],
+      inject: [ConfigService, REDIS_CLIENT],
+      useFactory: (config: ConfigService, redis: any) => ({
+        throttlers: [
+          {
+            ttl: Number(config.get<string>('THROTTLE_TTL_MS') || 60000),
+            limit: Number(config.get<string>('THROTTLE_LIMIT') || 100),
+          },
+        ],
+        storage: new RedisThrottlerStorage(redis),
+      }),
     }),
 
     // 📦 Modules Métier (Domaines Fonctionnels)

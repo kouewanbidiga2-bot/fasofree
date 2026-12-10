@@ -126,13 +126,13 @@ const Contract = () => {
             className="input input-code"
             inputMode="numeric"
             autoComplete="one-time-code"
-            maxLength={6}
+            maxLength={8}
             value={code}
             onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))}
-            placeholder="••••••"
+            placeholder="••••••••"
           />
         </div>
-        <button type="submit" className="btn btn-primary btn-block" disabled={busy || code.length < 4}>
+        <button type="submit" className="btn btn-primary btn-block" disabled={busy || code.length < 8}>
           {busy ? 'Signature…' : 'Signer le contrat'}
         </button>
       </form>

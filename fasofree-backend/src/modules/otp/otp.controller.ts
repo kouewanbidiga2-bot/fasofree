@@ -16,6 +16,7 @@ export class OtpController {
 
   @HttpCode(HttpStatus.OK)
   @Post('send-otp')
+  @Throttle({ default: { limit: 3, ttl: 300_000 } })
   @UseGuards(AuthGuard('jwt'))
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Envoyer un code OTP de vérification' })

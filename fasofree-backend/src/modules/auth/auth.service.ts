@@ -326,6 +326,10 @@ export class AuthService {
     }
   }
 
+  // 🛡️ Paramètres anti-brute-force (compte)
+  private static readonly MAX_FAILED_LOGIN_ATTEMPTS = 5;
+  private static readonly LOGIN_LOCK_DURATION_MS = 15 * 60 * 1000; // 15 min
+
   // 🔑 2. Connexion (email OU téléphone)
   async login(dto: LoginDto) {
     const identifier = dto.email.trim();
@@ -351,6 +355,16 @@ export class AuthService {
       throw new UnauthorizedException('Identifiants invalides pour cet espace.');
     }
 
+    // 🛡️ Vérification du verrouillage de compte (anti-brute-force)
+    if (user.lockedUntil && new Date(user.lockedUntil) > new Date()) {
+      const remaining = Math.ceil(
+        (new Date(user.lockedUntil).getTime() - Date.now()) / 60000,
+      );
+      throw new UnauthorizedException(
+        `Compte temporairement verrouillé. Réessayez dans ${remaining} minute(s).`,
+      );
+    }
+
     // Vérification du mot de passe
     if (user.role === UserRole.SUPER_ADMIN && isRetiredAdminPassword(dto.password)) {
       throw new UnauthorizedException('Identifiants invalides. Utilisez Mot de passe oublié pour réactiver votre accès.');
@@ -361,6 +375,20 @@ export class AuthService {
       user.passwordHash,
     );
     if (!isPasswordValid) {
+      // 🛡️ Incrémenter le compteur d'échecs et verrouiller si seuil atteint
+      const newAttempts = (user.failedLoginAttempts || 0) + 1;
+      const updateData: Record<string, any> = {
+        failedLoginAttempts: newAttempts,
+      };
+      if (newAttempts >= AuthService.MAX_FAILED_LOGIN_ATTEMPTS) {
+        updateData.lockedUntil = new Date(
+          Date.now() + AuthService.LOGIN_LOCK_DURATION_MS,
+        );
+        this.logger.warn(
+          `[Auth] Compte ${user.email} verrouillé après ${newAttempts} échecs.`,
+        );
+      }
+      await this.userRepository.update(user.id, updateData);
       throw new UnauthorizedException('Identifiants invalides');
     }
 
@@ -380,6 +408,14 @@ export class AuthService {
     // 🔐 L'OTP est envoyé uniquement à l'inscription (register).
     // Pour un compte non vérifié, l'utilisateur peut renvoyer un code
     // depuis la page de vérification (POST /auth/send-otp).
+    // 🛡️ Connexion réussie : réinitialiser le compteur d'échecs
+    if (user.failedLoginAttempts && user.failedLoginAttempts > 0) {
+      await this.userRepository.update(user.id, {
+        failedLoginAttempts: 0,
+        lockedUntil: null,
+      });
+    }
+
     if (user.isEmailVerified) {
       return this.generateToken(user);
     }

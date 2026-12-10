@@ -253,7 +253,7 @@ export class OtpService {
   }
 
   private generateCode(): string {
-    // 6 chiffres sur toute la plage (max exclu) : 100000 → 999999.
-    return crypto.randomInt(100000, 1000000).toString();
+    // 8 chiffres sur toute la plage (max exclu) : 10000000 → 99999999.
+    return crypto.randomInt(10000000, 100000000).toString();
   }
 }

@@ -360,6 +360,8 @@ export class OrdersController {
   // 🚚 VALIDATION DU LIVREUR/COURSIER
   // Le livreur signale qu'il a effectué la livraison
   // ========================================================================
+  @UseGuards(AuthGuard('jwt'), RolesGuard)
+  @Roles(UserRole.DRIVER, UserRole.COURIER)
   @Post(':id/driver-validate')
   @ApiOperation({
     summary: 'Le livreur/coursier confirme avoir effectué la livraison',
@@ -388,6 +390,8 @@ export class OrdersController {
   // ✅ VALIDATION DU CLIENT AVEC CODE PIN
   // Le client confirme la réception en saisissant le Code PIN
   // ========================================================================
+  @UseGuards(AuthGuard('jwt'), RolesGuard)
+  @Roles(UserRole.CLIENT, UserRole.DRIVER, UserRole.COURIER)
   @Post(':id/client-validate')
   @Throttle({ default: { limit: 5, ttl: 60000 } })
   @ApiOperation({
@@ -474,7 +478,7 @@ export class OrdersController {
     return this.ordersService.updateDriverLocation(id, userId, body.latitude, body.longitude);
   }
 
-  @UseGuards(RolesGuard)
+  @UseGuards(AuthGuard('jwt'), RolesGuard)
   @Roles(UserRole.DRIVER, UserRole.COURIER)
   @Throttle({ default: { limit: 10, ttl: 60000 } })
   @Post(':id/courier-arrival')
@@ -491,7 +495,7 @@ export class OrdersController {
     return this.ordersService.recordCourierArrival(id, driverId, stop);
   }
 
-  @UseGuards(RolesGuard)
+  @UseGuards(AuthGuard('jwt'), RolesGuard)
   @Roles(UserRole.DRIVER, UserRole.COURIER)
   @Throttle({ default: { limit: 12, ttl: 60000 } })
   @Header('Cache-Control', 'no-store')

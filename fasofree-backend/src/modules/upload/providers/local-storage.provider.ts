@@ -32,13 +32,55 @@ export class LocalStorageProvider implements IStorageDriver {
   private readonly rootDir = join(process.cwd(), 'uploads');
 
   private resolvePath(fileKey: string): string {
-    // Sécurité : interdit toute remontée hors du dossier uploads
-    const safeKey = fileKey.replace(/\.\.\//g, '').replace(/^\/+/, '');
+    // Sécurité : interdit toute remontée hors du dossier uploads.
+    // On normalise les séparateurs et on rejette les segments absolus / '..'.
+    const normalized = fileKey.replace(/\\/g, '/');
+    const safeKey = normalized
+      .split('/')
+      .filter((seg) => seg && seg !== '..' && seg !== '.')
+      .join('/');
     return join(this.rootDir, safeKey);
   }
 
   private publicUrl(fileKey: string): string {
     return `/uploads/${fileKey}`;
+  }
+
+  private static readonly ALLOWED_EXTENSIONS = new Set([
+    '.jpg', '.jpeg', '.png', '.gif', '.webp', '.pdf',
+  ]);
+
+  private safeExtension(file: Express.Multer.File): string {
+    // Dérive l'extension depuis le nom, validée contre une liste blanche.
+    // Si l'extension déclarée n'est pas sûre, on la dérive du mimetype.
+    const fromName = extname(file.originalname || '').toLowerCase();
+    if (LocalStorageProvider.ALLOWED_EXTENSIONS.has(fromName)) {
+      return fromName;
+    }
+    const mime = (file.mimetype || '').toLowerCase();
+    const mimeMap: Record<string, string> = {
+      'image/jpeg': '.jpg',
+      'image/jpg': '.jpg',
+      'image/png': '.png',
+      'image/gif': '.gif',
+      'image/webp': '.webp',
+      'application/pdf': '.pdf',
+    };
+    const fromMime = mimeMap[mime];
+    if (fromMime) return fromMime;
+    return '';
+  }
+
+  private sanitizeFolder(folder: string): string {
+    // Garde uniquement les caractères alphanumériques, tirets, underscores et
+    // barres obliques pour éviter tout path traversal via le dossier.
+    const cleaned = (folder || 'uploads')
+      .replace(/\\/g, '/')
+      .split('/')
+      .map((seg) => seg.replace(/[^a-zA-Z0-9_-]/g, ''))
+      .filter(Boolean)
+      .join('/');
+    return cleaned || 'uploads';
   }
 
   private async ensureDir(dir: string): Promise<void> {
@@ -49,10 +91,12 @@ export class LocalStorageProvider implements IStorageDriver {
     file: Express.Multer.File,
     folder: string,
   ): Promise<UploadedFileResult> {
-    const fileKey = `${folder}/${uuidv4()}${extname(file.originalname)}`;
+    const safeFolder = this.sanitizeFolder(folder);
+    const safeExt = this.safeExtension(file);
+    const fileKey = `${safeFolder}/${uuidv4()}${safeExt}`;
     try {
       const absPath = this.resolvePath(fileKey);
-      await this.ensureDir(join(this.rootDir, folder));
+      await this.ensureDir(join(this.rootDir, safeFolder));
       await fs.writeFile(absPath, file.buffer);
       return {
         url: this.publicUrl(fileKey),
@@ -72,10 +116,12 @@ export class LocalStorageProvider implements IStorageDriver {
     file: Express.Multer.File,
     folder: string,
   ): Promise<UploadedFileResult> {
-    const fileKey = `${folder}/${uuidv4()}${extname(file.originalname)}`;
+    const safeFolder = this.sanitizeFolder(folder);
+    const safeExt = this.safeExtension(file);
+    const fileKey = `${safeFolder}/${uuidv4()}${safeExt}`;
     try {
       const absPath = this.resolvePath(fileKey);
-      await this.ensureDir(join(this.rootDir, folder));
+      await this.ensureDir(join(this.rootDir, safeFolder));
       await fs.writeFile(absPath, file.buffer);
       return {
         url: this.publicUrl(fileKey),

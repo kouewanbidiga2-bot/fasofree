@@ -182,6 +182,15 @@ export class User {
   @Column({ type: 'boolean', default: false })
   isPhoneVerified: boolean;
 
+  // 🛡️ SÉCURITÉ ANTI-BRUTE-FORCE : verrouillage de compte après N échecs
+  // de connexion. failedLoginAttempts compte les échecs consécutifs ;
+  // lockedUntil est la date jusqu'à laquelle le compte est verrouillé.
+  @Column({ type: 'int', default: 0 })
+  failedLoginAttempts: number;
+
+  @Column({ type: 'timestamp', nullable: true })
+  lockedUntil?: Date | null;
+
   @CreateDateColumn()
   createdAt: Date;
 

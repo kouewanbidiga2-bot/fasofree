@@ -34,6 +34,7 @@ export class AuthController {
 
   // 📝 Route publique : POST /auth/register
   @Post('register')
+  @Throttle({ default: { limit: 5, ttl: 300000 } })
   @ApiOperation({ summary: 'Créer un compte utilisateur' })
   async register(@Body() dto: RegisterDto, @Ip() ip: string) {
     return this.authService.register(dto, ip);
@@ -41,6 +42,7 @@ export class AuthController {
 
   // 🚦 Route publique : POST /auth/apply (Candidature Marchand / Livreur avec KYC)
   @Post('apply')
+  @Throttle({ default: { limit: 5, ttl: 300000 } })
   @ApiConsumes('multipart/form-data')
   @ApiOperation({
     summary:
