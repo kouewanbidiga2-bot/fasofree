@@ -182,4 +182,15 @@ export async function mountApplications(root, { request, esc, isCurrent, agencie
     }
   };
   renderQueue();
+  const live = setInterval(async () => {
+    if (!isCurrent()) return clearInterval(live);
+    if (selected || busy || document.visibilityState !== 'visible') return;
+    const active = document.activeElement;
+    if (active && active.matches('input, textarea, select')) return;
+    try {
+      rows = await request(base);
+      if (!isCurrent() || selected) return;
+      renderQueue();
+    } catch {}
+  }, 30000);
 }

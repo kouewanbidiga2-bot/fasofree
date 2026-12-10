@@ -25,6 +25,7 @@ import CallSupportButton from '../components/CallSupportButton';
 import { PaymentLogo } from '../components/PaymentLogos';
 
 const RETRY_METHODS = [
+  { id: 'wave', label: 'Wave', logo: 'wave' },
   { id: 'orange_money', label: 'Orange Money', logo: 'orange' },
   { id: 'moov_money', label: 'Moov Money', logo: 'moov' },
 ];
@@ -52,6 +53,11 @@ export default function PaymentError() {
 
   const [retrying, setRetrying] = useState(false);
   const reconcileCalled = useRef(false);
+  // Orange Money au Burkina Faso : le client compose *144*4*6# pour obtenir
+  // un code OTP, puis le saisit ici. Moov Money n'en demande pas.
+  const [otpOpen, setOtpOpen] = useState(false);
+  const [otp, setOtp] = useState('');
+  const otpReady = /^[0-9]{4,8}$/.test(otp);
 
   // Retour de passerelle : la commande est peut-être déjà confirmée (webhook
   // arrivé pendant la navigation) — dans ce cas, on redirige vers le suivi
@@ -69,11 +75,15 @@ export default function PaymentError() {
       .catch(() => undefined);
   }, [orderId, canRetry, navigate]);
 
-  const handleRetry = async (methodId) => {
+  const handleRetry = async (methodId, code) => {
     if (!orderId || retrying) return;
     setRetrying(true);
     try {
-      const result = await api.initiatePayment({ orderId, paymentMethod: methodId });
+      const result = await api.initiatePayment({
+        orderId,
+        paymentMethod: methodId,
+        ...(code ? { otp: code } : {}),
+      });
       if (result?.checkoutUrl) {
         window.location.href = result.checkoutUrl;
         return;
@@ -119,7 +129,13 @@ export default function PaymentError() {
                   <button
                     key={method.id}
                     type="button"
-                    onClick={() => handleRetry(method.id)}
+                    onClick={() => {
+                      if (method.id === 'orange_money') {
+                        setOtpOpen(true);
+                        return;
+                      }
+                      handleRetry(method.id);
+                    }}
                     disabled={retrying}
                     aria-label={`Payer avec ${method.label}`}
                     className="flex flex-col items-center gap-1.5 rounded-xl border border-border-light bg-background-primary px-4 py-3 min-w-[5.5rem] hover:border-accent-primary/50 hover:bg-background-secondary transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
@@ -131,6 +147,37 @@ export default function PaymentError() {
                   </button>
                 ))}
               </div>
+              {otpOpen && (
+                <div className="mt-4 rounded-xl border border-border-light bg-background-secondary p-4 text-left">
+                  <p className="text-sm text-text-primary">
+                    Composez <strong className="font-mono">*144*4*6#</strong> sur votre téléphone Orange.
+                  </p>
+                  <p className="mt-1 text-xs text-text-secondary">
+                    Orange affiche un code à usage unique. Saisissez-le pour valider le paiement.
+                  </p>
+                  <div className="mt-3 flex items-center gap-2">
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      autoComplete="one-time-code"
+                      maxLength={8}
+                      value={otp}
+                      onChange={(event) => setOtp(event.target.value.replace(/\D/g, ''))}
+                      placeholder="123456"
+                      aria-label="Code OTP Orange Money"
+                      className="app-input flex-1"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => handleRetry('orange_money', otp)}
+                      disabled={!otpReady || retrying}
+                      className="rounded-lg bg-accent-primary px-4 py-2.5 text-sm font-medium text-white disabled:opacity-50"
+                    >
+                      Payer
+                    </button>
+                  </div>
+                </div>
+              )}
               {retrying && (
                 <p className="mt-3 text-xs text-text-secondary">
                   Ouverture de la page de paiement…

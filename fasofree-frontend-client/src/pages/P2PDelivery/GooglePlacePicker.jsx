@@ -3,10 +3,12 @@ import { loadGoogleMaps, hasGoogleMapsKey } from '../../services/googleMaps';
 
 const CITY = { lat: 12.3714, lng: -1.5197 };
 
-export default function GooglePlacePicker({ map, onSearch }) {
+export default function GooglePlacePicker({ map, onSearch, onPosition }) {
   const host = useRef(null);
   const onSearchRef = useRef(onSearch);
   onSearchRef.current = onSearch;
+  const onPositionRef = useRef(onPosition);
+  onPositionRef.current = onPosition;
   const [error, setError] = useState('');
 
   useEffect(() => {
@@ -33,6 +35,7 @@ export default function GooglePlacePicker({ map, onSearch }) {
             if (!active || request !== selection) return;
             if (!place.location) throw new Error('Position indisponible');
             onSearchRef.current?.();
+            onPositionRef.current?.(place.location.toJSON());
             map.setCenter(place.location);
             map.setZoom(18);
           } catch {

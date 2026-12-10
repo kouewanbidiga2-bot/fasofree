@@ -6,8 +6,10 @@
 import React from 'react';
 import orangeMoneyLogo from '../assets/payment/orange-money.svg';
 import moovMoneyLogo from '../assets/payment/moov-money.png';
+import waveLogo from '../assets/payment/wave.jpg';
 
 const paymentAssets = {
+  wave: { src: waveLogo, alt: 'Wave' },
   orange: { src: orangeMoneyLogo, alt: 'Orange Money' },
   moov: { src: moovMoneyLogo, alt: 'Moov Money' },
 };
@@ -28,6 +30,7 @@ export const PaymentLogo = ({ method, className = '' }) => {
 };
 
 export const paymentMethods = [
+  { id: 'wave', name: 'Wave' },
   { id: 'orange', name: 'Orange Money' },
   { id: 'moov', name: 'Moov Money' },
 ];

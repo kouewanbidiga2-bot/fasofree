@@ -16,6 +16,8 @@ import LocationStep from './LocationStep';
 import PackageStep from './PackageStep';
 import DeliveryTicket from './DeliveryTicket';
 import DeliveryGlyph, { DELIVERY_SERVICES } from '../../components/DeliveryGlyph';
+import { PaymentLogo } from '../../components/PaymentLogos';
+import { P2P_SERVICE_FEE } from '../../utils/p2pPricing';
 
 // Brouillon conservé dans cet onglet pour reprendre la saisie sans compte.
 const P2P_DRAFT_KEY = 'fasofree_p2p_draft';
@@ -77,6 +79,13 @@ const P2PDelivery = () => {
   const [submitting, setSubmitting] = useState(false);
   const submissionInFlight = useRef(false);
   const [error, setError] = useState('');
+  // Paiement : Orange Money au Burkina Faso demande un code OTP, généré par
+  // le client avec le code USSD *144*4*6#. Moov Money n'en demande pas.
+  // Par défaut : page de paiement GeniusPay (le client choisit son opérateur
+  // sur leur page). L'OTP Orange n'est demandé que si Orange Money est choisi ici.
+  const [paymentMethod, setPaymentMethod] = useState(null);
+  const [otp, setOtp] = useState('');
+  const otpReady = paymentMethod !== 'orange_money' || /^[0-9]{4,8}$/.test(otp);
 
   useEffect(() => {
     try {
@@ -184,6 +193,8 @@ const P2PDelivery = () => {
 
   const buildPayload = () => ({
     orderType: 'P2P_DELIVERY',
+    ...(paymentMethod ? { paymentMethod } : {}),
+    ...(paymentMethod === 'orange_money' && otp ? { otp } : {}),
     pickupLocation: {
       address: pickup.address,
       latitude: Number(pickup.latitude),
@@ -232,6 +243,10 @@ const P2PDelivery = () => {
       setError('Veuillez remplir tous les champs obligatoires.');
       return;
     }
+    if (!otpReady) {
+      setError('Composez *144*4*6# sur votre téléphone Orange, puis saisissez le code reçu.');
+      return;
+    }
 
     const phone = formatBurkinaPhone(payerPhone);
     if (!isAuthenticated && (!guestEmail.trim() || !phone)) {
@@ -247,8 +262,8 @@ const P2PDelivery = () => {
       if (isAuthenticated) {
         response = await api.createOrder(payload);
       } else {
-        const { pickupLocation, dropoffLocation, packageDetails } = payload;
-        const guest = { pickupLocation, dropoffLocation, packageDetails, email: guestEmail.trim(), phone, name: payerContact.contactName.trim() };
+        const { pickupLocation, dropoffLocation, packageDetails, paymentMethod: method, otp: code } = payload;
+        const guest = { pickupLocation, dropoffLocation, packageDetails, email: guestEmail.trim(), phone, name: payerContact.contactName.trim(), paymentMethod: method, ...(code ? { otp: code } : {}) };
         const snapshot = JSON.stringify(guest);
         if (checkoutAttempt.current?.snapshot !== snapshot) {
           const bytes = crypto.getRandomValues(new Uint8Array(32));
@@ -358,6 +373,68 @@ const P2PDelivery = () => {
           </div>
 
           <DeliveryTicket pickup={pickup} dropoff={dropoff} estimate={priceEstimate} showPrice={step === 3} />
+
+          {step === 3 && (
+            <section className="app-panel p2p-payment-panel" aria-labelledby="payment-method-title">
+              <div className="p2p-payment-heading">
+                <LockKeyhole size={19} aria-hidden="true" />
+                <h2 id="payment-method-title">Moyen de paiement</h2>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {[
+                  { id: null, label: 'Page GeniusPay', logo: null },
+                  { id: 'wave', label: 'Wave', logo: 'wave' },
+                  { id: 'orange_money', label: 'Orange Money', logo: 'orange' },
+                  { id: 'moov_money', label: 'Moov Money', logo: 'moov' },
+                ].map((method) => (
+                  <button
+                    key={method.id}
+                    type="button"
+                    aria-pressed={paymentMethod === method.id}
+                    onClick={() => { setPaymentMethod(method.id); setOtp(''); setError(''); }}
+                    className={`rounded-xl border px-4 py-2.5 text-sm font-medium transition-colors ${paymentMethod === method.id ? 'border-accent-primary bg-accent-primary/10 text-accent-primary' : 'border-border-light text-text-secondary hover:bg-background-secondary'}`}
+                  >
+                    {method.logo && (
+                      <span className="inline-flex h-5 w-8 items-center justify-center">
+                        <PaymentLogo method={method.logo} />
+                      </span>
+                    )}
+                    <span>{method.label}</span>
+                  </button>
+                ))}
+              </div>
+              {paymentMethod === 'orange_money' && (
+                <div className="mt-4 rounded-xl border border-border-light bg-background-secondary p-4">
+                  {priceEstimate && (
+                    <div className="mb-3 rounded-lg border border-border-light bg-background-primary p-3 text-sm">
+                      <div className="flex justify-between"><span>Course</span><span>{new Intl.NumberFormat('fr-BF').format(priceEstimate.price)} F CFA</span></div>
+                      <div className="flex justify-between"><span>Frais de service Koliwa</span><span>{new Intl.NumberFormat('fr-BF').format(P2P_SERVICE_FEE)} F CFA</span></div>
+                      <div className="mt-1 flex justify-between font-semibold"><span>Total à payer</span><span>{new Intl.NumberFormat('fr-BF').format(priceEstimate.price + P2P_SERVICE_FEE)} F CFA</span></div>
+                    </div>
+                  )}
+                  <p className="text-sm text-text-primary">
+                    Composez <strong className="font-mono">*144*4*6#</strong> sur votre téléphone Orange.
+                  </p>
+                  <p className="mt-1 text-xs text-text-secondary">
+                    Orange affiche un code à usage unique. Saisissez-le ci-dessous pour valider le paiement.
+                  </p>
+                  <label className="mt-3 block">
+                    <span className="mb-1 block text-xs font-medium text-text-secondary">Code reçu (4 à 8 chiffres)</span>
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      autoComplete="one-time-code"
+                      maxLength={8}
+                      value={otp}
+                      onChange={(event) => setOtp(event.target.value.replace(/\D/g, ''))}
+                      className="app-input"
+                      placeholder="123456"
+                    />
+                  </label>
+                </div>
+              )}
+            </section>
+          )}
 
           {step === 3 && !isAuthenticated && (
             <section className="app-panel p2p-payment-panel" aria-labelledby="guest-payment-title">

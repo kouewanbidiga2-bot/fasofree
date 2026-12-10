@@ -4,8 +4,8 @@
  */
 
 /** Coquille commune : en-tête de marque + navigation basse (une main, pouce). */
-import { NavLink } from 'react-router-dom';
-import { Map, Package, Wallet, UserRound } from 'lucide-react';
+import { Link, NavLink } from 'react-router-dom';
+import { Bell, Map, Package, Wallet, UserRound } from 'lucide-react';
 import { KoliwaParcel } from './brand';
 
 const TABS = [
@@ -31,7 +31,10 @@ const Shell = ({ title, kicker = 'Koliwa Coursier', right, children, hideNav = f
           <h1>{title}</h1>
         </div>
       </div>
-      {right ? <div className="topbar-right">{right}</div> : null}
+      <div className="topbar-right">
+        {!hideNav && <Link className="btn btn-ghost" to="/notifications" aria-label="Notifications"><Bell size={18} aria-hidden="true" /></Link>}
+        {right}
+      </div>
     </header>
 
     <main className="content">{children}</main>

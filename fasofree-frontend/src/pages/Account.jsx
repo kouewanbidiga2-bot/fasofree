@@ -5,7 +5,7 @@
 
 /** Compte — profil du livreur, contrat et déconnexion. */
 import { useNavigate } from 'react-router-dom';
-import { ChevronRight, FileText, LogOut, ShieldCheck } from 'lucide-react';
+import { CalendarClock, ChevronRight, FileText, LogOut, ShieldCheck } from 'lucide-react';
 import Shell from '../components/Shell';
 import useAuthStore from '../store/authStore';
 
@@ -34,7 +34,7 @@ const Account = () => {
           <div style={{ display: 'flex', alignItems: 'center', gap: 12, minWidth: 0 }}>
             <span className="avatar" aria-hidden="true">{initialsOf(user?.fullName)}</span>
             <div className="stack" style={{ gap: 2 }}>
-              <span className="strong" style={{ fontSize: 16.5 }}>{user?.fullName || 'Coursier'}</span>
+              <span className="strong" style={{ fontSize: 17 }}>{user?.fullName || 'Coursier'}</span>
               <span className="muted">{user?.email}</span>
               {user?.phone ? <span className="muted">{user.phone}</span> : null}
             </div>
@@ -44,6 +44,10 @@ const Account = () => {
       </section>
 
       <section className="card" style={{ padding: 0, overflow: 'hidden' }}>
+        <button type="button" className="list-row" onClick={() => navigate('/tournees')}>
+          <span className="list-row-label"><CalendarClock size={18} /> Tournées programmées</span>
+          <ChevronRight size={17} />
+        </button>
         <button type="button" className="list-row" onClick={() => navigate('/contrat')}>
           <span className="list-row-label">
             <FileText size={18} /> Contrat de coursier
@@ -56,11 +60,11 @@ const Account = () => {
         <span className="section-title" style={{ margin: 0 }}>Statut du compte</span>
         <div className="row row-tight">
           <span className="muted">Rôle</span>
-          <span className="strong" style={{ fontSize: 13.5 }}>{user?.role || '—'}</span>
+          <span className="strong" style={{ fontSize: 14 }}>{user?.role || '—'}</span>
         </div>
         <div className="row row-tight">
           <span className="muted">Vérification</span>
-          <span className="strong" style={{ fontSize: 13.5 }}>{user?.kycStatus || 'à jour'}</span>
+          <span className="strong" style={{ fontSize: 14 }}>{user?.kycStatus || 'à jour'}</span>
         </div>
         <hr className="divider" />
         <p className="muted" style={{ margin: 0 }}>

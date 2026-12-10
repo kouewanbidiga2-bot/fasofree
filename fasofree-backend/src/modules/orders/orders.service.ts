@@ -52,6 +52,10 @@ import { DeliveryAgency } from '../dispatch/entities/delivery-agency.entity';
 import { PenaltiesService } from '../penalties/penalties.service';
 import { AnalyticsService } from '../analytics/analytics.service';
 import { PayoutsService } from '../payments/payouts.service';
+import {
+  GeniusPayService,
+  toGeniusPayNetwork,
+} from '../payments/providers/geniuspay.service';
 import { PayoutStatus } from '../payments/entities/merchant-payout.entity';
 import { UserRole } from '../users/entities/user-role.enum';
 import { BusinessesService } from '../businesses/businesses.service';
@@ -78,7 +82,6 @@ import { EventEmitter2 } from '@nestjs/event-emitter';
 import { ConfigService } from '@nestjs/config';
 import { RidePricingService } from './services/ride-pricing.service';
 import { WalletService } from '../wallets/wallet.service';
-import { SasPayService } from '../payments/providers/saspay.service';
 import { NotificationStoreService } from '../notifications/notification-store.service';
 import { UserRole as WalletUserRole } from '../wallets/entities/wallet.entity';
 import { TransactionReason } from '../wallets/entities/wallet-transaction.entity';
@@ -384,7 +387,7 @@ export class OrdersService {
     private readonly geoDispatchService: GeoDispatchService,
     private readonly ridePricingService: RidePricingService,
     private readonly walletService: WalletService,
-    private readonly sasPayService: SasPayService,
+    private readonly geniusPayService: GeniusPayService,
     private readonly notificationStore: NotificationStoreService,
     private readonly deliverySlaService: DeliverySlaService,
     private readonly penaltiesService: PenaltiesService,
@@ -1140,7 +1143,14 @@ export class OrdersService {
           pickupLocation: dto.pickupLocation,
           dropoffLocation: dto.dropoffLocation,
           packageDetails: dto.packageDetails,
-        }, { keyHash, name: dto.name.trim(), phone: dto.phone, email: dto.email.trim() });
+        }, {
+          keyHash,
+          name: dto.name.trim(),
+          phone: dto.phone,
+          email: dto.email.trim(),
+          paymentMethod: dto.paymentMethod,
+          otp: dto.otp,
+        });
         return {
           orderId: created.order.id,
           trackingReference: created.order.trackingReference,
@@ -1175,7 +1185,14 @@ export class OrdersService {
   private async createP2POrder(
     clientId: string | null,
     dto: CreateOrderDto,
-    guest?: { keyHash: string; name: string; phone: string; email: string },
+    guest?: {
+      keyHash: string;
+      name: string;
+      phone: string;
+      email: string;
+      paymentMethod?: string;
+      otp?: string;
+    },
   ): Promise<{ order: Order; checkoutUrl: string; trackingToken: string }> {
     const { pickupLocation, dropoffLocation, packageDetails } = dto;
 
@@ -1193,6 +1210,17 @@ export class OrdersService {
       throw new BadRequestException('Renseignez un e-mail et un numéro burkinabè valides pour le paiement.');
     }
     const payerName = guest?.name || client?.fullName || 'Client Koliwa';
+
+    // Moyen de paiement choisi (facultatif). Validé avant toute écriture en
+    // base : un moyen inconnu ne doit pas laisser une commande orpheline.
+    const paymentMethod = guest?.paymentMethod ?? dto.paymentMethod;
+    const otp = guest?.otp ?? dto.otp;
+    const network = paymentMethod ? toGeniusPayNetwork(paymentMethod) : null;
+    if (paymentMethod && !network) {
+      throw new BadRequestException(
+        'Moyen de paiement indisponible au Burkina Faso.',
+      );
+    }
 
     // ─── 2. CALCUL DU PRIX ────────────────────────────────────────────────
     const deliveryCalculation =
@@ -1267,9 +1295,10 @@ export class OrdersService {
       `[P2P Order] #${savedOrder.id} créée (AWAITING_PAYMENT) — Total: ${totalAmount} FCFA`,
     );
 
-    // ─── 4. INITIER LE PAIEMENT SASPAY (session de checkout hébergé) ─────
-    // Le client choisit son opérateur sur la page SasPay : aucun moyen n'est
-    // demandé à l'avance pour une livraison P2P.
+    // ─── 4. INITIER LE PAIEMENT GENIUSPAY ─────────────────────────────────
+    // Avec un moyen choisi (Orange Money / Moov Money), le client part
+    // directement chez l'opérateur. Sans moyen, GeniusPay affiche sa page de
+    // checkout hébergée et le client choisit son opérateur.
     try {
       const configuredSuccessUrl =
         this.configService.get<string>('P2P_SUCCESS_URL') ||
@@ -1280,23 +1309,42 @@ export class OrdersService {
       if (savedOrder.trackingReference) {
         successUrl.searchParams.set('reference', savedOrder.trackingReference);
       }
-      const session = await this.sasPayService.createCheckoutSession({
-        amount: totalAmount,
-        description: `Livraison FasoColis #${savedOrder.id.slice(0, 8)}`,
-        customerEmail: payer.email,
-        customerName: payerName,
-        customerPhone: normalizedPhone ?? undefined,
-        returnUrl: successUrl.toString(),
-        metadata: {
-          order_id: savedOrder.id,
-          ...(clientId ? { user_id: clientId } : {}),
-          order_type: OrderType.P2P_DELIVERY,
-        },
-      });
+      const returnUrl = successUrl.toString();
+      const metadata = {
+        order_id: savedOrder.id,
+        ...(clientId ? { user_id: clientId } : {}),
+        order_type: OrderType.P2P_DELIVERY,
+      };
+      const session = network
+        ? await this.geniusPayService.createPayment({
+            amount: totalAmount,
+            currency: 'XOF',
+            country: this.geniusPayService.defaultCountry,
+            customer: {
+              name: payerName,
+              email: payer.email,
+              phone: normalizedPhone ?? undefined,
+              country: this.geniusPayService.defaultCountry,
+            },
+            network,
+            otp,
+            description: `Livraison FasoColis #${savedOrder.id.slice(0, 8)}`,
+            returnUrl,
+            metadata,
+          })
+        : await this.geniusPayService.createCheckoutSession({
+            amount: totalAmount,
+            description: `Livraison FasoColis #${savedOrder.id.slice(0, 8)}`,
+            customerEmail: payer.email,
+            customerName: payerName,
+            customerPhone: normalizedPhone ?? undefined,
+            returnUrl,
+            metadata,
+          });
 
       const checkoutUrl = session.checkoutUrl;
       if (!checkoutUrl) {
-        throw new BadRequestException("SasPay n'a retourné aucune URL de paiement.");
+        throw new BadRequestException("GeniusPay n'a retourné aucune URL de paiement.");
       }
 
       // Enregistrer l'identifiant SasPay sur la transaction (réconciliation).
@@ -1306,7 +1354,7 @@ export class OrdersService {
       });
 
       this.logger.log(
-        `[P2P Order] #${savedOrder.id} — session SasPay créée, redirect vers checkout`,
+        `[P2P Order] #${savedOrder.id} — session GeniusPay créée, redirect vers checkout`,
       );
 
       return { order: { ...savedOrder, deliveryPinCode: null }, checkoutUrl, trackingToken };
@@ -1316,7 +1364,7 @@ export class OrdersService {
       // ║ en FAILED ; le cron cleanupExpiredPendingOrders les nettoie.    ║
       // ╚══════════════════════════════════════════════════════════════════╝
       this.logger.error(
-        `[P2P Order] SasPay échoué pour #${savedOrder.id}: ${payError instanceof Error ? payError.message : 'Erreur inconnue'}`,
+        `[P2P Order] GeniusPay échoué pour #${savedOrder.id}: ${payError instanceof Error ? payError.message : 'Erreur inconnue'}`,
       );
 
       // Marquer transaction comme FAILED
@@ -1331,7 +1379,7 @@ export class OrdersService {
 
       if (guest) throw new ServiceUnavailableException('Le paiement est momentanément indisponible. Réessayez.');
       throw new BadRequestException(
-        `Le paiement SasPay a échoué: ${payError instanceof Error ? payError.message : 'Erreur inconnue'}. La commande a été annulée.`,
+        `Le paiement GeniusPay a échoué: ${payError instanceof Error ? payError.message : 'Erreur inconnue'}. La commande a été annulée.`,
       );
     }
   }

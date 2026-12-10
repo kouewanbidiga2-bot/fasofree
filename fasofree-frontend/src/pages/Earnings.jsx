@@ -61,11 +61,10 @@ const Earnings = () => {
           <section className="card">
             <div className="row row-tight">
               <span className="section-title" style={{ margin: 0 }}>Commission Koliwa</span>
-              <span className="pill pill-accent">125 FCFA / course</span>
+              <span className="pill pill-accent">10 % / course</span>
             </div>
             <p className="muted" style={{ margin: 0 }}>
-              Prélevée sur le prix de la livraison, plafonnée à 500 FCFA par jour et jamais plus de 10 %
-              de la course. Le reste vous revient directement.
+              Prélevée sur le prix de chaque livraison. Koliwa ne prélève pas de frais sur vos retraits.
             </p>
           </section>
 
@@ -97,10 +96,10 @@ const Earnings = () => {
                         {isCredit ? <ArrowDownLeft size={16} /> : <ArrowUpRight size={16} />}
                       </span>
                       <div className="stack" style={{ gap: 1 }}>
-                        <span className="strong" style={{ fontSize: 14 }}>
+                        <span className="strong" style={{ fontSize: 13 }}>
                           {tx.description || tx.type || 'Opération'}
                         </span>
-                        <span className="muted" style={{ fontSize: 12 }}>
+                        <span className="muted" style={{ fontSize: 13 }}>
                           {formatDate(tx.createdAt || tx.created_at)}
                         </span>
                       </div>

@@ -80,14 +80,9 @@ export default function UserMenu() {
             <History size={15} /> Mes livraisons
           </DropdownMenu.Item>
 
-          {currentRole === 'CLIENT' && (
-            <DropdownMenu.Item
-              onSelect={() => navigate('/register?pro=1')}
-              className={itemClass}
-            >
-              <Briefcase size={15} /> Espace Pro
-            </DropdownMenu.Item>
-          )}
+          <DropdownMenu.Item onSelect={() => navigate('/partenariats')} className={itemClass}>
+            <Briefcase size={15} /> Options de partenariat
+          </DropdownMenu.Item>
 
           {(currentRole === 'DRIVER' || currentRole === 'COURIER') && (
             <DropdownMenu.Item asChild>

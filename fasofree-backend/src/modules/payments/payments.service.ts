@@ -22,6 +22,10 @@ import { Order, OrderStatus } from '../orders/entities/order.entity';
 import { InitiatePaymentDto } from './dto/initiate-payment.dto';
 import { OrdersService } from '../orders/orders.service';
 import { SasPayService, toSasPayNetwork } from './providers/saspay.service';
+import {
+  GeniusPayService,
+  toGeniusPayNetwork,
+} from './providers/geniuspay.service';
 import { WalletService } from '../wallets/wallet.service';
 import { UserRole as WalletUserRole } from '../wallets/entities/wallet.entity';
 import {
@@ -44,6 +48,7 @@ export class PaymentsService {
     @Inject(forwardRef(() => OrdersService))
     private readonly ordersService: OrdersService,
     private readonly sasPayService: SasPayService,
+    private readonly geniusPayService: GeniusPayService,
     private readonly walletService: WalletService,
   ) {}
 
@@ -81,7 +86,7 @@ export class PaymentsService {
       this.logger.log(`Order ${order.id} remise en AWAITING_PAYMENT pour retry`);
     }
 
-    if (!toSasPayNetwork(dto.paymentMethod)) {
+    if (!toGeniusPayNetwork(dto.paymentMethod)) {
       throw new BadRequestException('Moyen de paiement indisponible au Burkina Faso');
     }
 
@@ -143,7 +148,7 @@ export class PaymentsService {
     }
 
     try {
-      return await this.initiateSasPay(order, reference, dto);
+      return await this.initiateGeniusPay(order, reference, dto);
     } catch (error) {
       this.logger.error(`Payment failed for order ${order.id}: ${error.message}`);
       // Marquer la commande ET la transaction en FAILED
@@ -164,7 +169,7 @@ export class PaymentsService {
     }
   }
 
-  private async initiateSasPay(
+  private async initiateGeniusPay(
     order: Order,
     reference: string,
     dto: InitiatePaymentDto,
@@ -187,17 +192,18 @@ export class PaymentsService {
       `${clientUrl}/payment-error?orderId=${order.id}&reason=returned_failed`,
     );
 
-    const network = toSasPayNetwork(dto.paymentMethod);
+    const network = toGeniusPayNetwork(dto.paymentMethod);
     if (!network) {
       throw new BadRequestException('Moyen de paiement indisponible au Burkina Faso');
     }
 
-    const payment = await this.sasPayService.createPayment({
+    const payment = await this.geniusPayService.createPayment({
       amount: Number(order.totalAmount),
       currency: 'XOF',
-      country: this.sasPayService.defaultCountry,
+      country: this.geniusPayService.defaultCountry,
       customer: {
         phone: dto.phoneNumber,
+        country: this.geniusPayService.defaultCountry,
       },
       network,
       description: `Commande #${order.id.substring(0, 8)}`,
@@ -206,6 +212,8 @@ export class PaymentsService {
         reference,
       },
       returnUrl: successUrl,
+      errorUrl,
+      otp: dto.otp,
       idempotencyKey: reference,
     });
 
@@ -331,7 +339,7 @@ export class PaymentsService {
     let gatewayAmount: number | undefined;
     let gatewayCurrency: string | undefined;
     try {
-      const remote = await this.sasPayService.verifyPayment(
+      const remote = await this.geniusPayService.verifyPayment(
         transaction.paymentGatewayId,
       );
       gatewayStatus = remote.status === 'SUCCESS' ? 'completed'

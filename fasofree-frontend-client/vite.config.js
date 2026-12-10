@@ -80,12 +80,6 @@ export default defineConfig(({ mode }) => {
           },
         ],
       },
-      workbox: {
-        // Le repli de navigation (hors API / WebSocket / tuiles) est géré
-        // dans `src/sw.js` (NavigationRoute + denylist). On conserve le
-        // manifeste de precache ci-dessous.
-        globPatterns: ['**/*.{js,css,html,svg,png,jpg,jpeg,woff,woff2}'],
-      },
       // Le SW n'est pas généré en dev : il mettrait en cache les sources et
       // empêcherait tout rechargement à chaud pendant le développement.
       devOptions: { enabled: false },

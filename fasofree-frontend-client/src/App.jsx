@@ -32,6 +32,9 @@ import useAuthStore from './store/authStore';
 import { needsVerification } from './store/authStore';
 import { persistFcmToken } from './services/pushRegistration';
 import { initFirebase, onForegroundMessage, setupPermissionRetry } from './services/firebase';
+import useDeliveryNotificationSound from './hooks/useDeliveryNotificationSound';
+import Tours from './pages/Tours';
+import TourRecipient from './pages/Tours/Recipient';
 
 const ProtectedRoute = ({ children }) => {
   const location = useLocation();
@@ -51,12 +54,14 @@ const ProtectedRoute = ({ children }) => {
 
 function FloatingAssistant() {
   const pathname = useLocation().pathname.replace(/\/+$/, '').toLowerCase() || '/';
-  if (['/auth', '/loading', '/offline'].includes(pathname)) return null;
+  if (['/auth', '/loading', '/offline', '/livraison-programmee'].includes(pathname)) return null;
   return <AssistantWidget hideLauncher={pathname === '/' || pathname === '/suivre' || pathname.startsWith('/track/')} />;
 }
 
 function App() {
   const { isAuthenticated } = useAuthStore();
+  const userId = useAuthStore((state) => state.user?.id);
+  useDeliveryNotificationSound(isAuthenticated ? userId : null);
 
   // Initialiser Firebase + configurer la relance de permission push
   // ⚠️ Garde stricte : tant que VITE_PUSH_ENABLED n'est pas "true", rien ne
@@ -109,6 +114,7 @@ function App() {
         <Route path="/auth" element={<Auth />} />
         <Route path="/login" element={<Navigate to="/auth" replace />} />
         <Route path="/register" element={<Register />} />
+        <Route path="/livraison-programmee" element={<TourRecipient />} />
         <Route path="/verify-account" element={<VerifyAccount />} />
         {/* ⚖️ Pages légales — contenu servi par le backend (/legal/documents) */}
         <Route path="/terms" element={<LegalDocPage docCode="FR-CGU-001" />} />
@@ -123,6 +129,7 @@ function App() {
         <Route element={<Layout />}>
           <Route path="/" element={<Home />} />
           <Route path="/p2p-delivery" element={<P2PDelivery />} />
+          <Route path="/partenariats" element={<Tours />} />
           <Route path="/suivre" element={<PublicTracking byReference />} />
           <Route path="/track/:token" element={<PublicTracking />} />
           <Route path="/p2p/success" element={<PaymentSuccess />} />

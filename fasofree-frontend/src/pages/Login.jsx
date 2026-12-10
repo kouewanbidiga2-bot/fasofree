@@ -106,6 +106,7 @@ const Login = () => {
         </button>
       </form>
 
+      <p className="login-foot"><a href="https://www.fasofree.site/auth?recover=1&amp;space=courier">Mot de passe oublié ?</a></p>
       <p className="login-foot">Pas encore coursier ? Inscription auprès de l'équipe Koliwa.</p>
     </div>
   );

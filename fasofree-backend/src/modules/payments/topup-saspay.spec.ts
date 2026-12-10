@@ -41,6 +41,7 @@ const build = (opts: { topup?: any; affected?: number; creditError?: Error; sasP
     configService as any,
     {} as any,
     sasPayService as any,
+    {} as any, // geniusPayService (non utilisé par les recharges)
     walletService as any,
   );
   return { svc, topupRepo, walletService, sasPayService };

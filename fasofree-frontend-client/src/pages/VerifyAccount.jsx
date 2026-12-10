@@ -7,7 +7,7 @@ import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { Shield, ArrowLeft, RefreshCw, CheckCircle, Loader2 } from 'lucide-react';
 import { api } from '../services/api';
-import useAuthStore, { getHomeRoute } from '../store/authStore';
+import useAuthStore from '../store/authStore';
 
 const OTP_LENGTH = 6;
 
@@ -67,14 +67,7 @@ const VerifyAccount = () => {
         // Non-critical — setVerified already updated local state
       }
 
-      setTimeout(() => {
-        const homeRoute = getHomeRoute(user.role);
-        if (homeRoute.startsWith('http')) {
-          window.location.href = homeRoute;
-        } else {
-          navigate(homeRoute, { replace: true });
-        }
-      }, 1500);
+      setTimeout(() => navigate(user.role?.toLowerCase() === 'agency' ? '/partenariats' : '/', { replace: true }), 1500);
     } catch (err) {
       setError(err.message || 'Code incorrect. Réessayez.');
       setCode(Array(OTP_LENGTH).fill(''));

@@ -48,6 +48,7 @@ export default function LandingMasthead({ isAuthenticated, unreadCount, onOpenNo
               ))}
               <Link to="/suivre" onClick={close}>Suivre un colis</Link>
               <Link to="/order-history" onClick={close}>Mes livraisons</Link>
+              <Link to="/partenariats" onClick={close}>Options de partenariat</Link>
               <Link to={isAuthenticated ? '/profile' : '/auth'} onClick={close}>
                 {isAuthenticated ? 'Mon profil' : 'Connexion'}
               </Link>

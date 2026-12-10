@@ -60,8 +60,12 @@ const orderColumns = `o.id, o."trackingReference" AS reference, o.status, o."cre
   o."paymentTransactionRef" IS NOT NULL AS "hasPaymentReference", o."dispatchedAt", o."assignedAt",
   o."pickupArrival"->>'at' AS "pickupArrivedAt", o."dropoffArrival"->>'at' AS "dropoffArrivedAt",
   o."deliveredAt", o."clientValidatedAt", o."driverValidatedAt", c."ownerId", c.reason, c."reportedAt", c."resolvedAt", c."escalatedAt"`;
-const exhausted = `o.status IN ('PAID', 'READY_FOR_PICKUP') AND o."driverId" IS NULL
-  AND o."deliveryProviderId" IS NULL AND o."p2pDispatchWave" >= ${P2P_WAVE_RADII_KM.length}
+// Une course payée sans livreur est à traiter dès sa création : elle apparaît
+// dans la file au prochain rafraîchissement (15 s), sans attendre la fin des
+// vagues de dispatch.
+const unassigned = `o.status IN ('PAID', 'READY_FOR_PICKUP') AND o."driverId" IS NULL
+  AND o."deliveryProviderId" IS NULL`;
+const exhausted = `${unassigned} AND o."p2pDispatchWave" >= ${P2P_WAVE_RADII_KM.length}
   AND o."nextP2pDispatchAt" IS NULL`;
 
 @Injectable()
@@ -347,7 +351,7 @@ export class DashboardService implements OnModuleInit {
       `
       SELECT ${orderColumns}${extra},
         CASE WHEN c."reportedAt" IS NOT NULL AND c."resolvedAt" IS NULL THEN 'incident'
-          WHEN ${exhausted} AND c."resolvedAt" IS NULL THEN 'unassigned'
+          WHEN ${unassigned} AND c."resolvedAt" IS NULL THEN 'unassigned'
           WHEN o.status = 'DELIVERED_PENDING_CONFIRMATION' AND o."driverValidatedAt" < NOW() - interval '30 minutes'
            AND c."resolvedAt" IS NULL THEN 'handoff' END AS alert
       FROM orders o LEFT JOIN dashboard_cases c ON c."orderId" = o.id
@@ -355,12 +359,12 @@ export class DashboardService implements OnModuleInit {
         $1 = 'all' OR ($1 = 'incidents' AND c."reportedAt" IS NOT NULL AND c."resolvedAt" IS NULL) OR
         ($1 = 'escalated' AND c."escalatedAt" IS NOT NULL AND c."resolvedAt" IS NULL) OR
         ($1 = 'queue' AND c."resolvedAt" IS NULL AND
-          (c."reportedAt" IS NOT NULL OR (${exhausted}) OR
+          (c."reportedAt" IS NOT NULL OR (${unassigned}) OR
            (o.status = 'DELIVERED_PENDING_CONFIRMATION' AND o."driverValidatedAt" < NOW() - interval '30 minutes')))
       ) AND ($2 = '' OR STRPOS(LOWER(COALESCE(o."trackingReference", o.id::text)), LOWER($2)) > 0)
       ORDER BY
         CASE WHEN $1 = 'queue' THEN
-          CASE WHEN c."reportedAt" IS NOT NULL THEN 0 WHEN (${exhausted}) THEN 1 ELSE 2 END
+          CASE WHEN c."reportedAt" IS NOT NULL THEN 0 WHEN (${unassigned}) THEN 1 ELSE 2 END
         ELSE 0 END,
         CASE WHEN $1 = 'queue' THEN COALESCE(c."reportedAt", o."updatedAt") END ASC,
         CASE WHEN $1 = 'all' THEN o."createdAt" ELSE COALESCE(c."reportedAt", o."updatedAt") END DESC
@@ -542,7 +546,7 @@ export class DashboardService implements OnModuleInit {
       SELECT COUNT(*) FILTER (WHERE t.status::text IN ('success','refund_pending','refunded'))::int AS paid,
         COUNT(*) FILTER (WHERE o.status IN ('COMPLETED','DELIVERED'))::int AS done,
         COUNT(*) FILTER (WHERE o.status = 'CANCELLED')::int AS cancelled,
-        COUNT(*) FILTER (WHERE ${exhausted})::int AS unassigned,
+        COUNT(*) FILTER (WHERE ${unassigned})::int AS unassigned,
         COUNT(*) FILTER (WHERE c."reportedAt" IS NOT NULL AND c."resolvedAt" IS NULL)::int AS incidents,
         ROUND((PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY EXTRACT(EPOCH FROM (o."assignedAt" - o."createdAt")) / 60)
           FILTER (WHERE o."assignedAt" IS NOT NULL))::numeric, 1) AS "medianSearchMinutes",

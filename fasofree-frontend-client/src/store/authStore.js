@@ -15,22 +15,15 @@ const loadInitial = () => {
     const token = localStorage.getItem('access_token');
     const userRaw = localStorage.getItem('fasofree_user');
     if (token && userRaw) {
-      return { user: JSON.parse(userRaw), isAuthenticated: true };
+      const user = JSON.parse(userRaw);
+      if (['client', 'agency'].includes(String(user.role).toLowerCase())) {
+        return { user, isAuthenticated: true };
+      }
+      localStorage.removeItem('access_token');
+      localStorage.removeItem('fasofree_user');
     }
   } catch {}
   return { user: null, isAuthenticated: false };
-};
-
-const ADMIN_APP_URL = 'https://admin.fasofree.site';
-const DASHBOARD_APP_URL = import.meta.env.VITE_DASHBOARD_URL?.trim() || (import.meta.env.DEV ? 'http://127.0.0.1:5373' : 'https://koliwa-equipe.vercel.app');
-const COURIER_APP_URL = import.meta.env.VITE_COURIER_APP_URL?.trim() || (import.meta.env.DEV ? 'http://127.0.0.1:5273' : 'https://admin.fasofree.site/livreur');
-
-export const getHomeRoute = (role) => {
-  const r = String(role || '').toUpperCase();
-  if (['DRIVER', 'COURIER'].includes(r)) return COURIER_APP_URL;
-  if (['BUSINESS_ADMIN', 'MERCHANT'].includes(r)) return ADMIN_APP_URL;
-  if (['STAFF', 'SUPPORT', 'ADMIN', 'SUPER_ADMIN'].includes(r)) return DASHBOARD_APP_URL;
-  return '/';
 };
 
 const useAuthStore = create((set) => ({

@@ -51,7 +51,7 @@ describe('Commande de colis invitée', () => {
       resolvePublicTrackingOrderId: () => orderId,
       generateTransactionReference: () => 'fixture-payment',
       generateDeliveryPin: () => '123456',
-      sasPayService: { createCheckoutSession: checkout },
+      geniusPayService: { createCheckoutSession: checkout },
       smsService: { sendSms: sms },
     });
   });

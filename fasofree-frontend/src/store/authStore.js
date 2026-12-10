@@ -49,7 +49,7 @@ export const useAuthStore = create((set, get) => ({
   login: async (email, password) => {
     set({ isLoading: true, error: null });
     try {
-      const { data } = await api.post('/auth/login', { email, password });
+      const { data } = await api.post('/auth/login', { email, password, space: 'courier' });
       const token = data.access_token || data.token;
       const user = data.user || { id: data.id, fullName: data.fullName, email, role: data.role };
 

@@ -5,7 +5,7 @@ import Shell from '../components/Shell';
 import MissionMap, { navigationUrl } from '../components/MissionMap';
 import { Amount, ErrorNote, GoodNote, Loading, StatusPill, statusTone } from '../components/ui';
 import useLiveLocation from '../hooks/useLiveLocation';
-import { contactMissionSupport, earningOf, fetchOrder, fetchOrderTracking, markDelivered, markPickedUp, ON_ROUTE_STATUSES, recordArrival, statusLabel } from '../services/courier';
+import { confirmParcelPin, contactMissionSupport, earningOf, fetchOrder, fetchOrderTracking, markDelivered, markPickedUp, ON_ROUTE_STATUSES, recordArrival, statusLabel } from '../services/courier';
 const atHandoff = 'DELIVERED_PENDING_CONFIRMATION';
 const supportReasons = ['Adresse introuvable', 'Contact injoignable', 'Problème avec le colis', 'Autre problème'];
 
@@ -79,6 +79,7 @@ export default function MissionDetail() {
   const [error, setError] = useState(null);
   const [done, setDone] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [pin, setPin] = useState('');
   const version = useRef(0);
   const view = order?.id === id ? order : null;
   const status = view?.status;
@@ -109,6 +110,7 @@ export default function MissionDetail() {
   useEffect(() => {
     setLoading(true);
     setDone(null);
+    setPin('');
     setTracking(null);
     void load();
     const timer = setInterval(load, 20_000);
@@ -153,6 +155,7 @@ export default function MissionDetail() {
   const mapAction = () => document.getElementById('carte-course')?.scrollIntoView({ block: 'start' });
   const directions = active ? navigationUrl(next) : null;
   const showContact = active || status === atHandoff;
+  const canEnterPin = status === atHandoff && view.orderType === 'P2P_DELIVERY';
   const locationMessage = gpsError || (sharingUnavailable ? 'Partage en pause. Nouvelle tentative automatique.'
     : sharedAt ? 'GPS partagé pendant que cet écran est ouvert' : 'Connexion au suivi GPS…');
 
@@ -190,6 +193,19 @@ export default function MissionDetail() {
             )}
           </>
         )}
+        {canEnterPin && <form className="stack" onSubmit={event => {
+          event.preventDefault();
+          if (!busy && /^[0-9]{6}$/.test(pin)) {
+            void update(orderId => confirmParcelPin(orderId, pin), 'Réception confirmée.');
+          }
+        }}>
+          <label htmlFor="mission-pin">Code de réception donné par le destinataire</label>
+          <input id="mission-pin" className="input" inputMode="numeric" autoComplete="off" maxLength={6}
+            value={pin} onChange={event => setPin(event.target.value.replace(/[^0-9]/g, ''))} />
+          <button className="btn btn-accent" disabled={busy || pin.length !== 6}>
+            {busy ? 'Vérification…' : 'Confirmer la remise'}
+          </button>
+        </form>}
         {showContact && <MissionSupport key={id} orderId={id} phone={supportPhone} />}
         {active && <p className="mission-signal" role="status"><LocateFixed size={16} aria-hidden="true" />{locationMessage}</p>}
         <details className="mission-stops">
@@ -224,7 +240,7 @@ export default function MissionDetail() {
             {busy ? 'Enregistrement…' : 'J’ai remis le colis'}
           </button>
         ) : status === atHandoff ? (
-          <p className="note note-warn">Le destinataire confirme la réception avec son code dans le suivi Koliwa.</p>
+          <p className="note note-warn">{canEnterPin ? 'Demande le code uniquement au moment de la remise.' : 'Le destinataire confirme la réception avec son code dans le suivi Koliwa.'}</p>
         ) : (
           <Link className="btn btn-primary btn-block" to="/missions">Retour aux courses</Link>
         )}

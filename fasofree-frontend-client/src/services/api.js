@@ -86,11 +86,11 @@ export const api = {
   register: (data) => apiFetch('/auth/register', { method: 'POST', body: data }),
   // Le backend accepte l'identifiant dans `email` : il détecte lui-même si
   // c'est un numéro de téléphone (regex) et bascule sur la recherche par phone.
-  login: (phoneOrEmail, password) => apiFetch('/auth/login', { method: 'POST', body: { email: phoneOrEmail, password } }),
+  login: (phoneOrEmail, password, space = 'client') => apiFetch('/auth/login', { method: 'POST', body: { email: phoneOrEmail, password, space } }),
   getProfile: () => apiFetch('/users/me', { method: 'GET' }),
   updateProfile: (data) => apiFetch('/users/me', { method: 'PATCH', body: data }),
   updatePaymentInfo: (data) => apiFetch('/users/me/payment-info', { method: 'PATCH', body: data }),
-  forgotPassword: (email) => apiFetch('/auth/forgot-password', { method: 'POST', body: { email } }),
+  forgotPassword: (email, space = 'client') => apiFetch('/auth/forgot-password', { method: 'POST', body: { email, space } }),
   resetPassword: (token, newPassword) => apiFetch('/auth/reset-password', { method: 'POST', body: { token, newPassword } }),
   changePassword: (currentPassword, newPassword) => apiFetch('/auth/change-password', { method: 'POST', body: { currentPassword, newPassword } }),
   deleteAccount: () => apiFetch('/users/me', { method: 'DELETE' }),

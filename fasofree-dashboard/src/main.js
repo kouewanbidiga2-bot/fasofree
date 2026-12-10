@@ -1,5 +1,7 @@
 import "@fontsource-variable/source-sans-3";
 import "@fontsource-variable/source-sans-3/wght-italic.css";
+import "@fontsource-variable/inter-tight";
+import "@fontsource-variable/newsreader";
 import "@fontsource/ibm-plex-mono/latin-400.css";
 import "./styles.css";
 import "./analytics.css";
@@ -7,6 +9,8 @@ import "./finance.css";
 import "./workspace.css";
 import "./applications.css";
 import "./redesign.css";
+import "./passe4.css";
+import "./passe4-mobile.css";
 import { mountFinanceTrends } from "./finance.js";
 import { renderPilotage, showAnalytics } from "./pilotage.js";
 import { navigationIcon } from "./navigation-icons.js";
@@ -61,6 +65,10 @@ const status = {
   DELIVERED: "Remise",
   CANCELLED: "Annulée",
   PAYMENT_FAILED: "Paiement échoué",
+  FAILED: "Échouée",
+  PENDING: "En attente",
+  REFUNDED: "Remboursée",
+  EXPIRED: "Expirée",
 };
 const alerts = {
   incident: "Incident",
@@ -99,8 +107,11 @@ const btn = (text, attrs = "", style = "") =>
   `<button type="button" class="btn ${style}" ${attrs}>${esc(text)}</button>`;
 const panel = (title, content, hint = "") =>
   `<section class="panel"><header class="panel-header"><h2>${esc(title)}</h2><span class="quiet">${esc(hint)}</span></header>${content}</section>`;
-const heading = (title, description) =>
-  `<div class="heading"><div><h1>${esc(title)}</h1><p>${esc(description)}</p></div></div>`;
+const heading = (title, description) => {
+  const path = location.pathname;
+  const icon = navigationIcon(nav.some(([to]) => to === path) ? path : "spaces");
+  return `<div class="heading"><div><h1><span class="heading-icon" aria-hidden="true">${icon}</span>${esc(title)}</h1><p>${esc(description)}</p></div></div>`;
+};
 
 let profile;
 let revision = 0;
@@ -242,6 +253,56 @@ function navigate(path, replace = false) {
 }
 const screen = () => document.querySelector("#screen");
 const hasSeat = (...seats) => seats.includes(profile.seat);
+const livePaths = new Set(["/pilotage", "/finance", "/diffusions", "/acces"]);
+let pilotageView = "today";
+let pilotageDays = 7;
+let pilotageLead = "all";
+let pilotageTask = "all";
+let pilotageQuery = "";
+let liveRefresh = null;
+let liveOk = true;
+const liveClock = new Intl.DateTimeFormat("fr-FR", {
+  timeZone: "Africa/Ouagadougou",
+  hour: "2-digit",
+  minute: "2-digit",
+  hour12: false,
+});
+function paintLive() {
+  const pill = document.querySelector("#live-pill");
+  if (!pill) return;
+  pill.dataset.state = liveOk ? "on" : "off";
+  pill.textContent = liveOk
+    ? `En direct · ${liveClock.format(new Date())}`
+    : "Hors ligne";
+  pill.setAttribute(
+    "title",
+    liveOk
+      ? "Données du serveur, mises à jour automatiques"
+      : "Le serveur ne répond pas",
+  );
+}
+async function liveTick() {
+  if (!profile || !liveRefresh || document.visibilityState !== "visible")
+    return;
+  if (document.querySelector("dialog[open]")) return;
+  const active = document.activeElement;
+  if (active && active.matches("input, textarea, select, [contenteditable='true']"))
+    return;
+  const top = window.scrollY;
+  try {
+    await liveRefresh();
+    liveOk = true;
+  } catch {
+    liveOk = false;
+  }
+  if (location.pathname === "/connexion") return;
+  paintLive();
+  if (window.scrollY !== top) window.scrollTo(0, top);
+}
+setInterval(liveTick, 20000);
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible") void liveTick();
+});
 function render() {
   const run = ++revision;
   if (!profile) return auth();
@@ -259,25 +320,57 @@ function render() {
   ]);
   const mobileLinks = allowed.filter(([to]) => mobilePrimary.has(to));
   const workspaceLink = ([to, label]) =>
-    `<a href="${to}" data-nav ${to === path ? 'aria-current="page"' : ""}>
-      <span class="nav-glyph">${navigationIcon(to)}</span><span>${label}</span></a>`;
+    `<a href="${to}" data-nav data-label="${label}" title="${label}" ${to === path ? 'aria-current="page"' : ""}>
+      ${navigationIcon(to)}<span>${label}</span></a>`;
   const soundLabel = () =>
     "Son " +
     (localStorage.getItem("koliwa_team_sound") === "on" ? "activé" : "coupé");
   const soundState = localStorage.getItem("koliwa_team_sound") === "on";
-  app.innerHTML = `<div class="frame"><aside class="rail"><a class="brand" data-nav href="${profile.home}">${brand}</a>
-    <a class="rail-action" data-nav href="/diffusions">${navigationIcon("/diffusions")}<span>Nouvelle diffusion</span></a>
+  const clock = new Intl.DateTimeFormat("fr-FR", {
+    timeZone: "Africa/Ouagadougou",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  }).format(new Date());
+  const dayShort = new Intl.DateTimeFormat("fr-FR", {
+    timeZone: "Africa/Ouagadougou",
+    day: "numeric",
+    month: "short",
+  }).format(new Date());
+  const hourNow = Number(clock.slice(0, 2)) + Number(clock.slice(3)) / 60;
+  const dayFill = Math.max(4, Math.min(100, ((hourNow - 6) / 15) * 100));
+  const avatarLetter = esc(profile.fullName?.trim().slice(0, 1) || "K");
+  const firstName = esc(profile.fullName?.trim().split(/\s+/)[0] || "Koliwa");
+  const mobileHome =
+    path === profile.home
+      ? `<header class="mf-mobile-head">
+    <button type="button" class="mf-burger" data-open-spaces aria-label="Tous les espaces">${navigationIcon("spaces")}</button>
+    <div class="mf-mobile-tools">
+      <button type="button" class="mf-round" data-open-messages aria-label="Messages">${navigationIcon("/equipe")}</button>
+      <span class="mf-mobile-avatar" aria-hidden="true">${avatarLetter}</span>
+    </div></header>
+    <div class="mf-greeting"><h2>Bonjour ${firstName}</h2><p>Voici l’activité de l’équipe aujourd’hui.</p></div>`
+      : "";
+  app.innerHTML = `<div class="frame"><aside class="rail"><a class="brand" data-nav href="${profile.home}" aria-label="Koliwa Équipe">${brand}</a>
+    <a class="rail-action" data-nav href="/diffusions" data-label="Nouvelle diffusion" title="Nouvelle diffusion" aria-label="Nouvelle diffusion">${navigationIcon("/diffusions")}<span>Nouvelle diffusion</span></a>
     <nav aria-label="Espaces d’équipe">${allowed.map(workspaceLink).join("")}</nav>
-    <div class="rail-meta"><strong>${esc(profile.fullName)}</strong><span>${labels[profile.seat]} · Ouagadougou</span><div class="rail-meter" aria-hidden="true"><i style="width:${Math.min(96, 18 + allowed.length * 5)}%"></i></div><small>${allowed.length} espaces accessibles</small></div>
-    <div class="account"><div class="account-id"><span class="account-avatar" aria-hidden="true">${esc(profile.fullName?.trim().slice(0, 1) || "K")}</span><div><strong>${esc(profile.fullName)}</strong><small>${labels[profile.seat]}</small></div></div>${btn("Déconnexion", 'data-action="logout"', "secondary small")}</div></aside>
-    <main class="main"><header class="top"><a class="brand mobile-brand" data-nav href="${profile.home}">${brand}</a>
-    <form class="quick-search" id="quick-search" role="search"><button type="submit" aria-label="Chercher une course">${navigationIcon("search")}</button><input type="search" name="q" maxlength="60" aria-label="Référence de la course" placeholder="Rechercher une course ou une référence"></form>
+    <div class="account"><span class="account-avatar" aria-hidden="true">${avatarLetter}</span>${btn("Déconnexion", 'data-action="logout" aria-label="Déconnexion" title="Déconnexion"', "secondary small")}</div></aside>
+    <main class="main">${mobileHome}<header class="top"><a class="brand mobile-brand" data-nav href="${profile.home}">${brand}</a>
+    <div class="top-schedule" role="group" aria-label="Journée en cours à Ouagadougou">
+      <span class="schedule-title">Votre journée</span>
+      <span class="schedule-date">${esc(dayShort)}</span>
+      <form class="quick-search" id="quick-search" role="search"><button type="submit" aria-label="Chercher une course">${navigationIcon("search")}</button><input type="search" name="q" maxlength="60" aria-label="Référence de la course" placeholder="Rechercher une course"></form>
+      <div class="schedule-track" aria-hidden="true"><i style="--fill:${dayFill.toFixed(1)}%"></i><span style="--at:22%"></span><span style="--at:58%"></span><b class="schedule-pin" style="--at:40%">En cours</b><span class="schedule-now" style="--at:${dayFill.toFixed(1)}%"></span></div>
+      <span class="schedule-now-label">${esc(clock)}</span>
+      <span class="schedule-avatars" aria-hidden="true"><i>${avatarLetter}</i><i>+</i></span>
+    </div>
     <div class="top-actions">
+    <span class="live-pill" id="live-pill" data-state="on" title="Données du serveur, mises à jour automatiques">En direct</span>
     <button class="icon-btn" type="button" id="open-messages" aria-label="Messages" title="Messages">${navigationIcon("/equipe")}<span class="messages-label sr-only">Messages</span></button>
-    <a class="icon-btn" data-nav href="/incidents" aria-label="Incidents" title="Incidents">${navigationIcon("/incidents")}</a>
-    <a class="icon-btn" data-nav href="/acces" aria-label="Réglages de l’équipe" title="Réglages de l’équipe">${navigationIcon("/acces")}</a>
-    <button class="icon-btn" type="button" id="sound" data-sound-toggle aria-label="Son ${soundState ? "activé" : "coupé"}" title="Son ${soundState ? "activé" : "coupé"}" data-state="${soundState ? "on" : "off"}">${navigationIcon("sound")}</button>
-    <span class="user-chip"><span class="account-avatar" aria-hidden="true">${esc(profile.fullName?.trim().slice(0, 1) || "K")}</span><span class="user-chip-text"><strong>${esc(profile.fullName)}</strong><small>${labels[profile.seat]}</small></span></span></div></header>
+    <a class="icon-btn icon-btn--wide" data-nav href="/incidents" aria-label="Incidents" title="Incidents">${navigationIcon("/incidents")}</a>
+    <a class="icon-btn icon-btn--wide" data-nav href="/acces" aria-label="Réglages de l’équipe" title="Réglages de l’équipe">${navigationIcon("/acces")}</a>
+    <button class="icon-btn icon-btn--wide" type="button" id="sound" data-sound-toggle aria-label="Son ${soundState ? "activé" : "coupé"}" title="Son ${soundState ? "activé" : "coupé"}" data-state="${soundState ? "on" : "off"}">${navigationIcon("sound")}</button>
+    <span class="user-chip" title="${esc(profile.fullName)} · ${labels[profile.seat]}"><span class="account-avatar" aria-hidden="true">${avatarLetter}</span><span class="user-chip-text"><strong>${esc(profile.fullName)}</strong><small>${labels[profile.seat]}</small></span></span></div></header>
     <div id="screen" aria-live="polite"><p class="boot">Chargement de votre espace…</p></div>
     <dialog class="mobile-directory" id="espaces-mobiles" aria-labelledby="mobile-directory-title">
       <header><h2 id="mobile-directory-title">Espaces de travail</h2>
@@ -285,11 +378,17 @@ function render() {
       <nav aria-label="Tous les espaces">${allowed.map(workspaceLink).join("")}</nav>
       <div class="mobile-settings"><button type="button" class="btn secondary small" data-sound-toggle aria-label="${soundLabel()}"><span class="sound-label">${soundLabel()}</span></button>
       ${btn("Déconnexion", 'data-action="logout"', "secondary small")}</div>
-    </dialog></main>
+    </dialog></main></div>
     <nav class="mobile-navigation" aria-label="Navigation mobile">
-      ${mobileLinks.map(workspaceLink).join("")}
-      <button type="button" id="go-to-spaces" aria-haspopup="dialog" aria-controls="espaces-mobiles"><span class="nav-glyph">${navigationIcon("spaces")}</span><span>Espaces</span></button>
-    </nav></div>`;
+      ${mobileLinks
+        .map(
+          ([to, label]) =>
+            `<a href="${to}" data-nav data-label="${label}" title="${label}" aria-label="${label}" ${to === path ? 'aria-current="page"' : ""}>
+      ${navigationIcon(to)}<span class="nav-label">${label}</span></a>`,
+        )
+        .join("")}
+      <button type="button" id="go-to-spaces" aria-haspopup="dialog" aria-controls="espaces-mobiles" aria-label="Espaces" title="Espaces">${navigationIcon("spaces")}<span class="nav-label">Espaces</span></button>
+    </nav>`;
   const directory = document.querySelector("#espaces-mobiles");
   document.querySelector("#go-to-spaces").onclick = () => directory.showModal();
   const quickSearch = document.querySelector("#quick-search");
@@ -346,13 +445,33 @@ function render() {
     "/acces": () => team(run, true),
     "/diffusions": () => broadcasts(run),
   };
-  Promise.resolve(pages[path]()).catch((error) => {
-    if (run !== revision || !screen()) return;
-    screen().innerHTML = `<p class="notice error" role="alert">${esc(error.message)}</p><p>${btn("Réessayer", 'id="retry"', "secondary")}</p>`;
-    document.querySelector("#retry").onclick = render;
-  });
+  const load = () => pages[path]();
+  liveRefresh = livePaths.has(path) ? load : null;
+  Promise.resolve(load())
+    .then(() => {
+      if (run !== revision) return;
+      liveOk = true;
+      paintLive();
+    })
+    .catch((error) => {
+      if (run !== revision || !screen()) return;
+      liveOk = false;
+      paintLive();
+      screen().innerHTML = `<p class="notice error" role="alert">${esc(error.message)}</p><p>${btn("Réessayer", 'id="retry"', "secondary")}</p>`;
+      document.querySelector("#retry").onclick = render;
+    });
 }
 document.addEventListener("click", (event) => {
+  if (event.target.closest("[data-open-spaces]")) {
+    event.preventDefault();
+    document.querySelector("#espaces-mobiles")?.showModal();
+    return;
+  }
+  if (event.target.closest("[data-open-messages]")) {
+    event.preventDefault();
+    document.querySelector("#open-messages")?.click();
+    return;
+  }
   const a = event.target.closest("a[data-nav]");
   if (
     a &&
@@ -396,16 +515,93 @@ async function pilotage(run) {
   const todayPanel = root.querySelector("#pilotage-today");
   const analyticsPanel = root.querySelector("#pilotage-analytics");
   const views = root.querySelectorAll("[data-pilotage-view]");
+  const applyView = (name) => {
+    const showReports = name === "analytics";
+    todayPanel.hidden = showReports;
+    analyticsPanel.hidden = !showReports;
+    views.forEach((view) =>
+      view.setAttribute(
+        "aria-pressed",
+        view.dataset.pilotageView === name,
+      ),
+    );
+  };
   views.forEach((button) => {
     button.onclick = () => {
-      const showReports = button.dataset.pilotageView === "analytics";
-      todayPanel.hidden = showReports;
-      analyticsPanel.hidden = !showReports;
-      views.forEach((view) =>
-        view.setAttribute("aria-pressed", view === button),
-      );
+      pilotageView = button.dataset.pilotageView;
+      applyView(pilotageView);
     };
   });
+  const leadList = root.querySelector("[data-lead-list]");
+  const leadSearch = root.querySelector("[data-lead-search]");
+  const leadTabs = [...root.querySelectorAll("[data-lead]")];
+  const taskList = root.querySelector("[data-task-list]");
+  const taskTabs = [...root.querySelectorAll("[data-task]")];
+  let leadFilter = pilotageLead;
+  let taskFilter = pilotageTask;
+  if (leadSearch) leadSearch.value = pilotageQuery;
+  const applyLeads = () => {
+    if (!leadList) return;
+    const term = leadSearch?.value.trim().toLowerCase() || "";
+    let shown = 0;
+    leadList.querySelectorAll(".lead-card").forEach((card) => {
+      const match =
+        (leadFilter === "all" || card.dataset.alert === leadFilter) &&
+        (!term || card.dataset.text.includes(term));
+      card.hidden = !match;
+      if (match) shown += 1;
+    });
+    const message = leadList.querySelector(".ws-empty");
+    if (message) message.hidden = shown > 0;
+  };
+  const applyTasks = () => {
+    if (!taskList) return;
+    let shown = 0;
+    taskList.querySelectorAll(".task-card").forEach((card) => {
+      const match =
+        taskFilter === "all" ||
+        (taskFilter === "today" && card.dataset.day === "today") ||
+        card.dataset.state === taskFilter;
+      card.hidden = !match;
+      if (match) shown += 1;
+    });
+    const message = taskList.querySelector(".ws-empty");
+    if (message) message.hidden = shown > 0;
+  };
+  leadTabs.forEach((button) => {
+    button.onclick = () => {
+      leadFilter = button.dataset.lead;
+      pilotageLead = leadFilter;
+      leadTabs.forEach((item) =>
+        item.setAttribute("aria-pressed", String(item === button)),
+      );
+      applyLeads();
+    };
+  });
+  taskTabs.forEach((button) => {
+    button.onclick = () => {
+      taskFilter = button.dataset.task;
+      pilotageTask = taskFilter;
+      taskTabs.forEach((item) =>
+        item.setAttribute("aria-pressed", String(item === button)),
+      );
+      applyTasks();
+    };
+  });
+  if (leadSearch)
+    leadSearch.oninput = () => {
+      pilotageQuery = leadSearch.value;
+      applyLeads();
+    };
+  leadTabs.forEach((item) =>
+    item.setAttribute("aria-pressed", String(item.dataset.lead === leadFilter)),
+  );
+  taskTabs.forEach((item) =>
+    item.setAttribute("aria-pressed", String(item.dataset.task === taskFilter)),
+  );
+  applyLeads();
+  applyTasks();
+  applyView(pilotageView);
   const controls = root.querySelectorAll("[data-period]");
   const setPeriod = (days) => {
     showAnalytics(root, data.activity, days, number, empty);
@@ -417,9 +613,12 @@ async function pilotage(run) {
     );
   };
   controls.forEach((button) => {
-    button.onclick = () => setPeriod(Number(button.dataset.period));
+    button.onclick = () => {
+      pilotageDays = Number(button.dataset.period);
+      setPeriod(pilotageDays);
+    };
   });
-  setPeriod(7);
+  setPeriod(pilotageDays);
 }
 
 async function finance(run) {
@@ -803,8 +1002,30 @@ async function loadMaps() {
     });
   return mapsPromise;
 }
-async function showMap(node, help, rawPoints) {
-  const points = rawPoints.filter(
+let mapsApi;
+let driverMap;
+let driverMapNode;
+let driverMarkers = [];
+// Même règle que le dispatch backend : une position GPS de plus de 60 s
+// n'est plus utilisable, donc le livreur n'est plus « en ligne ».
+const DRIVER_SIGNAL_MS = 60 * 1000;
+function driverOnline(driver) {
+  const at = driver.location ? new Date(driver.location.updatedAt).getTime() : NaN;
+  return (
+    Boolean(driver.online) &&
+    Number.isFinite(at) &&
+    Date.now() - at <= DRIVER_SIGNAL_MS
+  );
+}
+const driverPoints = (rows) =>
+  rows
+    .filter((row) => driverOnline(row) && row.location)
+    .map((row) => ({
+      ...row.location,
+      label: `${row.name} · GPS ${age(row.location.updatedAt)}`,
+    }));
+async function showMap(node, help, rows) {
+  const points = driverPoints(rows).filter(
     (point) =>
       Number.isFinite(point.latitude) && Number.isFinite(point.longitude),
   );
@@ -813,29 +1034,61 @@ async function showMap(node, help, rawPoints) {
     return;
   }
   try {
-    const maps = await loadMaps();
+    mapsApi ||= await loadMaps();
     if (!node.isConnected) return;
-    // Une boîte non vide réserve l’espace nécessaire avant l’initialisation.
-    node.textContent = " ";
-    const map = new maps.Map(node, {
-      center: { lat: 12.368, lng: -1.526 },
-      zoom: 12,
-      mapTypeControl: false,
-      streetViewControl: false,
-    });
-    const bounds = new maps.LatLngBounds();
-    for (const point of points) {
-      const position = { lat: point.latitude, lng: point.longitude };
-      new maps.Marker({ map, position, title: point.label });
-      bounds.extend(position);
+    if (driverMap && driverMapNode !== node) {
+      driverMap = undefined;
+      driverMarkers = [];
     }
+    if (!driverMap) {
+      // Une boîte non vide réserve l’espace nécessaire avant l’initialisation.
+      node.textContent = " ";
+      driverMap = new mapsApi.Map(node, {
+        center: { lat: 12.368, lng: -1.526 },
+        zoom: 12,
+        mapTypeControl: false,
+        streetViewControl: false,
+      });
+      driverMapNode = node;
+    }
+    for (const marker of driverMarkers) marker.setMap(null);
+    const bounds = new mapsApi.LatLngBounds();
+    driverMarkers = points.map((point) => {
+      const position = { lat: point.latitude, lng: point.longitude };
+      const marker = new mapsApi.Marker({
+        map: driverMap,
+        position,
+        title: point.label,
+      });
+      bounds.extend(position);
+      return marker;
+    });
     if (points.length === 1) {
-      map.setCenter(bounds.getCenter());
-      map.setZoom(15);
-    } else map.fitBounds(bounds, 42);
+      driverMap.setCenter(bounds.getCenter());
+      driverMap.setZoom(15);
+    } else driverMap.fitBounds(bounds, 42);
+    help.textContent = `${points.length} livreur(s) géolocalisé(s).`;
   } catch (error) {
     if (help.isConnected) help.textContent = error.message;
   }
+}
+function driverRows(rows) {
+  if (!rows.length) return empty("Aucun livreur trouvé.");
+  return rows
+    .map((driver) => {
+      const online = driverOnline(driver);
+      const gps = driver.location
+        ? `Dernier signal GPS · ${age(driver.location.updatedAt)}`
+        : "Aucune position GPS reçue";
+      const status = online
+        ? driver.available
+          ? "Disponible"
+          : "En pause"
+        : "Hors ligne";
+      return `<div class="row"><div><p>${esc(driver.name)}</p><small>${gps}</small></div>
+      <span class="pill ${online && driver.available ? "ok" : ""}">${status}</span></div>`;
+    })
+    .join("");
 }
 async function drivers(run) {
   const rows = await dash("/drivers");
@@ -846,29 +1099,25 @@ async function drivers(run) {
       "Disponibilité et dernière position connue à Ouagadougou.",
     ) +
     `<div class="workspace">${panel(
-      "Livreurs",
-      rows.length
-        ? rows
-            .map(
-              (
-                driver,
-              ) => `<div class="row"><div><p>${esc(driver.name)}</p><small>${driver.location ? "GPS · " + age(driver.location.updatedAt) : "GPS indisponible"}</small></div>
-      <span class="pill ${driver.online && driver.available ? "ok" : ""}">${driver.online ? (driver.available ? "Disponible" : "En pause") : "Hors ligne"}</span></div>`,
-            )
-            .join("")
-        : empty("Aucun livreur trouvé."),
+      `Livreurs · ${rows.filter(driverOnline).length} en ligne`,
+      `<div data-driver-rows>${driverRows(rows)}</div>`,
     )}
       ${panel("Carte des livreurs", '<div class="panel-body"><div class="map" id="drivers-map"></div><p class="quiet" id="drivers-map-help"></p></div>')}</div>`;
-  showMap(
-    document.querySelector("#drivers-map"),
-    document.querySelector("#drivers-map-help"),
-    rows
-      .filter((row) => row.online && row.location)
-      .map((row) => ({
-        ...row.location,
-        label: `${row.name} · GPS ${age(row.location.updatedAt)}`,
-      })),
-  );
+  const mapNode = document.querySelector("#drivers-map");
+  const mapHelp = document.querySelector("#drivers-map-help");
+  showMap(mapNode, mapHelp, rows);
+  const tick = setInterval(async () => {
+    if (run !== revision) return clearInterval(tick);
+    if (document.visibilityState !== "visible") return;
+    try {
+      const fresh = await dash("/drivers");
+      if (run !== revision) return clearInterval(tick);
+      const holder = document.querySelector("[data-driver-rows]");
+      if (!holder) return;
+      holder.innerHTML = driverRows(fresh);
+      if (mapNode.isConnected) showMap(mapNode, mapHelp, fresh);
+    } catch {}
+  }, 20000);
 }
 
 function teamOptions(selected = "") {

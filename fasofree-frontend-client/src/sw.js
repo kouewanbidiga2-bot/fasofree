@@ -18,14 +18,14 @@
  * La configuration Firebase ci-dessous est PUBLIQUE (clé navigateur) : elle est
  * injectée par Vite au build via `import.meta.env.VITE_FIREBASE_*`.
  */
-import { createHandlerBoundToURL, precacheAndRoute } from 'workbox-precaching';
+import { addRoute, createHandlerBoundToURL, precache } from 'workbox-precaching';
 import { NavigationRoute, registerRoute } from 'workbox-routing';
 import { initializeApp } from 'firebase/app';
 import { getMessaging, onBackgroundMessage } from 'firebase/messaging/sw';
 
 // 1) Precache des assets buildés (mode hors-ligne). Le manifeste est injecté
 //    par vite-plugin-pwa sous forme de `self.__WB_MANIFEST`.
-precacheAndRoute(self.__WB_MANIFEST);
+precache(self.__WB_MANIFEST);
 
 // 1bis) Auto-update (`registerType: 'autoUpdate'`) : le nouveau SW prend la
 //    main dès l'installation, SANS attendre que l'utilisateur tue la PWA.
@@ -37,18 +37,24 @@ self.addEventListener('activate', (event) => {
   event.waitUntil(self.clients.claim());
 });
 
-// 2) Repli de navigation vers index.html (SPA), SAUF sur les appels réseau :
-//    API, WebSocket (socket.io) et requêtes cartographiques. Un cache agressif
-//    casserait le temps réel et renverrait des données périmées au client.
-//    Workbox associe index.html à la révision mise en cache lors du build.
+// La navigation passe avant le précache, y compris sur / et /index.html.
+// Le repli conserve la page et les fichiers de la même version hors ligne.
+const offlinePage = createHandlerBoundToURL('index.html');
 registerRoute(
   new NavigationRoute(
-    createHandlerBoundToURL('index.html'),
-    {
-      denylist: [/^\/api/, /^\/socket\.io/],
+    async ({ event, request }) => {
+      try {
+        const response = await fetch(request, { cache: 'no-store' });
+        if (response.status < 500) return response;
+      } catch {
+        // En l’absence de réseau, ouvrir la version installée.
+      }
+      return offlinePage({ event, request });
     },
+    { denylist: [/^\/(?:api|socket\.io|assets)(?:[/?]|$)/] },
   ),
 );
+addRoute();
 
 // 3) Firebase Messaging (notifications push en arrière-plan).
 //    Aucune initialisation si la config est absente → le SW reste un simple

@@ -32,4 +32,11 @@ export class InitiatePaymentDto {
   @IsOptional()
   @IsString()
   errorUrl?: string;
+
+  // Orange Money Burkina Faso : le client obtient ce code à usage unique en
+  // composant *144*4*6# sur son téléphone. 4 à 8 chiffres.
+  @ApiPropertyOptional({ example: '123456' })
+  @IsOptional()
+  @IsString()
+  otp?: string;
 }

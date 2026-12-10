@@ -25,7 +25,7 @@ import {
 import { api } from '../services/api';
 import { KoliwaWordmark } from '../components/KoliwaLogo';
 import DeliveryGlyph from '../components/DeliveryGlyph';
-import useAuthStore, { getHomeRoute } from '../store/authStore';
+import useAuthStore from '../store/authStore';
 
 const ACCENT = 'var(--kw-cta)';
 
@@ -67,7 +67,7 @@ const KYC_LABELS = {
   vehicleRegistration: 'Carte grise / Assur. véhicule',
 };
 
-const emptyFiles = { identityCard: null, driverLicense: null, vehicleRegistration: null };
+const emptyFiles = { identityCard: null, driverLicense: null, vehicleRegistration: null, companyRegistration: null };
 
 const Register = () => {
   const navigate = useNavigate();
@@ -236,8 +236,14 @@ const Register = () => {
     if (!files.identityCard) {
       newErrors.identityCard = 'La pièce d’identité (CNI / passeport) est obligatoire';
     }
+    if (activeTab === 'agency' && !files.companyRegistration) {
+      newErrors.companyRegistration = 'Le justificatif d’immatriculation est obligatoire';
+    }
     if (activeTab === 'driver' && !files.driverLicense) {
       newErrors.driverLicense = 'Le permis de conduire est obligatoire';
+    }
+    if (activeTab === 'driver' && formData.vehicleType !== 'BICYCLE' && !files.vehicleRegistration) {
+      newErrors.vehicleRegistration = 'La carte grise du véhicule est obligatoire';
     }
     setErrors(newErrors);
     return Object.keys(newErrors).length === 0;
@@ -319,7 +325,7 @@ const Register = () => {
         fd.append('longitude', formData.longitude);
       }
       if (files.identityCard) fd.append('identityCard', files.identityCard);
-      if (files.vehicleRegistration) fd.append('vehicleRegistration', files.vehicleRegistration);
+      fd.append('companyRegistration', files.companyRegistration);
     } else if (activeTab === 'merchant') {
       fd.append('businessName', formData.businessName);
       fd.append('businessAddress', formData.businessAddress);
@@ -768,7 +774,16 @@ const Register = () => {
                   Documents (pièce jointe) — JPG, PNG ou PDF, max 10 Mo
                 </p>
               </div>
-              {activeTab === 'merchant' ? (
+              {activeTab === 'agency' ? (
+                <>
+                  <KycFilePicker label="Pièce d’identité du responsable" required
+                    error={errors.identityCard} file={files.identityCard}
+                    onChange={(file) => setFiles((previous) => ({ ...previous, identityCard: file }))} />
+                  <KycFilePicker label="Justificatif d’immatriculation de la société" required
+                    error={errors.companyRegistration} file={files.companyRegistration}
+                    onChange={(file) => setFiles((previous) => ({ ...previous, companyRegistration: file }))} />
+                </>
+              ) : activeTab === 'merchant' ? (
                 <>
                   <KycFilePicker
                     field="identityCard"
@@ -781,6 +796,8 @@ const Register = () => {
                   <KycFilePicker
                     field="vehicleRegistration"
                     label={KYC_LABELS.vehicleRegistration}
+                    required={activeTab === 'driver' && formData.vehicleType !== 'BICYCLE'}
+                    error={errors.vehicleRegistration}
                     file={files.vehicleRegistration}
                     onChange={(file) => setFiles((f) => ({ ...f, vehicleRegistration: file }))}
                   />
@@ -806,6 +823,8 @@ const Register = () => {
                   <KycFilePicker
                     field="vehicleRegistration"
                     label={KYC_LABELS.vehicleRegistration}
+                    required={formData.vehicleType !== 'BICYCLE'}
+                    error={errors.vehicleRegistration}
                     file={files.vehicleRegistration}
                     onChange={(file) => setFiles((f) => ({ ...f, vehicleRegistration: file }))}
                   />

@@ -1,0 +1,354 @@
+.client-shell.client-shell--tours,
+.client-shell--tours .client-workspace {
+  background: #f1f3ef;
+}
+.tours-page {
+  --tour-ink: #172313;
+  --tour-accent: #d7f762;
+  --tour-line: #dce3d8;
+  max-width: 850px;
+  margin: 0 auto;
+  padding: 28px 18px 64px;
+  color: var(--tour-ink);
+}
+.tours-page * {
+  box-sizing: border-box;
+}
+.tours-heading {
+  margin-bottom: 24px;
+}
+.tours-heading > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.82rem;
+  font-weight: 700;
+}
+.tours-page h1 {
+  font-size: clamp(2rem, 6vw, 3.25rem);
+  letter-spacing: -0.065em;
+  line-height: 1.02;
+  margin: 12px 0;
+}
+.tours-page h2 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 1.08rem;
+  line-height: 1.3;
+  font-weight: 750;
+  margin: 0;
+}
+.tours-page p {
+  color: #465245;
+  line-height: 1.5;
+  margin: 6px 0;
+  font-size: 0.92rem;
+}
+.tours-partner,
+.tours-panel,
+.tours-item {
+  min-width: 0;
+  border: 1px solid var(--tour-line);
+  background: #fff;
+  border-radius: 16px;
+}
+.tours-partner {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 16px;
+  margin-top: 16px;
+  background: #eaf0e5;
+  flex-wrap: wrap;
+}
+.tours-partner > div {
+  flex: 1 1 240px;
+}
+.tours-partner p {
+  margin-bottom: 0;
+}
+.tours-panel,
+.tours-form,
+.tours-detail {
+  display: grid;
+  gap: 14px;
+}
+.tours-panel {
+  padding: clamp(14px, 3vw, 24px);
+}
+.tours-item {
+  padding: 12px;
+  display: grid;
+  gap: 12px;
+  background: #f5f7f4;
+}
+.tours-item legend {
+  font-weight: 750;
+  font-size: 0.88rem;
+  padding: 0 5px;
+}
+.tours-selector {
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  margin-bottom: 16px;
+  border-radius: 12px;
+  background: #e6ebe4;
+}
+.tours-selector button {
+  flex: 1;
+  padding: 10px 6px;
+  border: 0;
+  background: transparent;
+  border-radius: 8px;
+  font-weight: 750;
+  color: inherit;
+}
+.tours-selector button[aria-pressed="true"] {
+  background: #fff;
+}
+.tours-metrics {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  background: var(--tour-ink);
+  border-radius: 16px;
+  padding: 17px 12px;
+  color: #fff;
+}
+.tours-metrics > div {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 0 6px;
+  min-width: 0;
+}
+.tours-metrics > div + div {
+  border-left: 1px solid #5b6b52;
+}
+.tours-metrics svg {
+  flex-shrink: 0;
+  color: var(--tour-accent);
+}
+.tours-metrics span {
+  font-size: 0.72rem;
+}
+.tours-metrics strong {
+  display: block;
+  color: var(--tour-accent);
+  font-size: clamp(0.89rem, 3vw, 1.25rem);
+  overflow-wrap: anywhere;
+}
+.tours-fields {
+  display: grid;
+  min-width: 0;
+  gap: 10px;
+  align-items: end;
+}
+.tours-two {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.tours-page label {
+  display: grid;
+  gap: 6px;
+  font-size: 0.86rem;
+  font-weight: 650;
+  min-width: 0;
+}
+.tours-page :is(input:not([type="checkbox"]), select) {
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  padding: 8px 11px;
+  border-radius: 8px;
+  border: 1px solid #cfd8cb;
+  background: #fff;
+  color: var(--tour-ink);
+  font: inherit;
+  font-size: 16px;
+}
+.tours-page :is(input, select, button, a, summary):focus-visible {
+  outline: 2px solid #426526;
+  outline-offset: 3px;
+}
+.tours-page :is(button, a) {
+  touch-action: manipulation;
+}
+.tours-page button:disabled {
+  opacity: 0.58;
+  cursor: default;
+}
+.tours-inline {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.tours-inline h2 {
+  margin-right: auto;
+}
+.tours-primary,
+.tours-secondary,
+.tours-add,
+.tours-text {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 42px;
+  padding: 8px 13px;
+  border-radius: 9px;
+  font-size: 0.88rem;
+  font-weight: 730;
+  line-height: 1.2;
+  text-align: center;
+  text-decoration: none;
+}
+.tours-primary {
+  background: var(--tour-ink);
+  color: var(--tour-accent);
+  border: 1px solid var(--tour-ink);
+}
+.tours-secondary,
+.tours-add {
+  border: 1px solid #ccd6c8;
+  background: #fff;
+  color: var(--tour-ink);
+}
+.tours-add {
+  border-style: dashed;
+}
+.tours-text {
+  border: 0;
+  padding-inline: 0;
+  background: transparent;
+  color: #39572c;
+  justify-self: start;
+}
+.tours-point {
+  display: grid;
+  gap: 8px;
+}
+.tours-point summary {
+  cursor: pointer;
+  color: #38572a;
+  font-size: 0.84rem;
+  padding: 6px 0;
+}
+.tours-point .tours-fields {
+  margin: 8px 0;
+}
+.tours-page .tours-map {
+  min-height: 260px;
+  height: 300px;
+  position: relative;
+  background: #e6ebe4;
+  overflow: hidden;
+  border-radius: 12px;
+}
+.tours-page .tours-checkbox {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  font-weight: 400;
+}
+.tours-checkbox input {
+  width: 19px;
+  height: 19px;
+  accent-color: #426526;
+  flex-shrink: 0;
+}
+.tours-allocations {
+  display: grid;
+  gap: 5px;
+}
+.tours-allocations label {
+  display: grid;
+  grid-template-columns: 1fr 94px;
+  align-items: center;
+  gap: 10px;
+}
+.tours-history-item {
+  padding: 0;
+  overflow: hidden;
+}
+.tours-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  text-align: left;
+  background: transparent;
+  border: 0;
+  padding: 13px;
+  width: 100%;
+}
+.tours-row small {
+  display: block;
+  color: #465245;
+  font-size: 0.77rem;
+  margin-top: 4px;
+}
+.tours-status {
+  padding: 5px 8px;
+  border-radius: 6px;
+  background: #e1e8dd;
+  font-size: 0.73rem;
+  font-weight: 740;
+  max-width: 145px;
+}
+.tours-status[data-status="assigned"] {
+  background: var(--tour-accent);
+}
+.tours-detail {
+  padding: 12px;
+}
+.tours-stop {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 9px;
+  padding: 12px;
+  border-radius: 11px;
+  background: #fff;
+  border: 1px solid var(--tour-line);
+  overflow-wrap: anywhere;
+}
+.tours-stop-actions {
+  display: grid;
+  gap: 6px;
+}
+.tours-page .tours-error {
+  padding: 10px 12px;
+  background: #fff0ed;
+  color: #8c281c;
+  border-radius: 9px;
+}
+@media (max-width: 480px) {
+  .tours-page {
+    padding-inline: 12px;
+  }
+  .tours-two {
+    grid-template-columns: 1fr;
+  }
+  .tours-metrics svg {
+    display: none;
+  }
+  .tours-metrics {
+    gap: 4px;
+  }
+  .tours-page .tours-map {
+    height: 260px;
+  }
+  .tours-stop {
+    flex-wrap: wrap;
+  }
+  .tours-stop-actions {
+    display: flex;
+  }
+  .tours-row {
+    align-items: flex-start;
+  }
+}

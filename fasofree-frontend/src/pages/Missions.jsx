@@ -201,7 +201,7 @@ const Missions = () => {
         <div className="row">
           <div className="stack">
             <span className="mission-availability" data-online={online}>{online ? 'En ligne' : 'Hors ligne'}</span>
-            <span className="strong" style={{ fontSize: 17 }}>
+            <span className="strong" style={{ fontSize: 18 }}>
               {user?.fullName || 'Coursier'}
             </span>
           </div>
@@ -213,7 +213,7 @@ const Missions = () => {
             {online ? 'Vous recevez les courses autour de vous.' : 'Passez en ligne pour recevoir des courses.'}
           </span>
           {today ? (
-            <span className="amount" style={{ fontSize: 18 }}>
+            <span className="amount" style={{ fontSize: 19 }}>
               {formatFcfa(today.net)}
               <small>{today.count} course{today.count > 1 ? 's' : ''} aujourd'hui</small>
             </span>

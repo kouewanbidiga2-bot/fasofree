@@ -11,6 +11,7 @@ import { PayoutsService } from './payouts.service';
 import { WebhooksService } from './webhooks.service';
 import { PaymentsController } from './payments.controller';
 import { SasPayService } from './providers/saspay.service';
+import { GeniusPayService } from './providers/geniuspay.service';
 
 import { MerchantPayout } from './entities/merchant-payout.entity';
 import { Transaction } from './entities/transaction.entity';
@@ -38,7 +39,20 @@ import { RedisModule } from '../../core/redis/redis.module';
     ]),
   ],
   controllers: [PaymentsController],
-  providers: [PaymentsService, PayoutsService, WebhooksService, SasPayService],
-  exports: [PaymentsService, PayoutsService, WebhooksService, SasPayService, TypeOrmModule],
+  providers: [
+    PaymentsService,
+    PayoutsService,
+    WebhooksService,
+    SasPayService,
+    GeniusPayService,
+  ],
+  exports: [
+    PaymentsService,
+    PayoutsService,
+    WebhooksService,
+    SasPayService,
+    GeniusPayService,
+    TypeOrmModule,
+  ],
 })
 export class PaymentsModule {}

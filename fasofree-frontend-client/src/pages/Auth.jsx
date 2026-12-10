@@ -6,7 +6,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useSearchParams, useLocation, Link } from 'react-router-dom';
 import { ArrowLeft, ArrowRight, Eye, EyeOff, Lock, Mail, UserRound } from 'lucide-react';
-import useAuthStore, { getHomeRoute } from '../store/authStore';
+import useAuthStore from '../store/authStore';
 import { api } from '../services/api';
 import { KoliwaLockup } from '../components/KoliwaLogo';
 import DeliveryGlyph from '../components/DeliveryGlyph';
@@ -30,10 +30,19 @@ const Auth = () => {
   const location = useLocation();
   const [searchParams] = useSearchParams();
   const resetToken = searchParams.get('token');
+  const accountSpace = searchParams.get('mode') === 'societe' ? 'agency' : 'client';
+  const recoverySpace = ['team', 'courier', 'agency'].includes(searchParams.get('space'))
+    ? searchParams.get('space') : accountSpace;
+  const recoveryDestination = {
+    team: import.meta.env.VITE_DASHBOARD_URL?.trim() || 'https://koliwa-equipe.vercel.app',
+    courier: import.meta.env.VITE_COURIER_APP_URL?.trim() || 'https://admin.fasofree.site/livreur',
+    agency: '/auth?mode=societe',
+    client: '/auth',
+  }[recoverySpace];
   const { loginWithToken } = useAuthStore();
 
   const [view, setView] = useState(
-    resetToken ? 'reset' : 'login',
+    resetToken ? 'reset' : searchParams.get('recover') === '1' ? 'forgot' : 'login',
   );
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -57,10 +66,15 @@ const Auth = () => {
     setLoading(true);
 
     try {
-      const response = await api.login(loginForm.phoneOrEmail, loginForm.password);
+      const response = await api.login(loginForm.phoneOrEmail, loginForm.password, accountSpace);
 
       if (response.access_token) {
         const user = response.user || {};
+        if (String(user.role).toLowerCase() !== accountSpace) {
+          throw new Error('Identifiants invalides pour cet espace.');
+        }
+        const route = accountSpace === 'agency' || searchParams.get('next') === 'partenariats'
+          ? '/partenariats' : '/';
         const nameParts = (user.fullName || '').split(' ');
         loginWithToken(response.access_token, {
           id: user.id,
@@ -75,16 +89,13 @@ const Auth = () => {
         });
 
         // Retour à la page visée avant la connexion (commande, service, ...)
-        const from = location.state?.from;
+        const from = route === '/partenariats' ? route : location.state?.from;
         const safeFrom = from && from.startsWith('/') && !from.startsWith('//') && from !== '/auth'
           ? from
           : null;
 
-        const route = getHomeRoute(user.role);
         if (safeFrom) {
           navigate(safeFrom, { replace: true });
-        } else if (route.startsWith('http')) {
-          window.location.href = route;
         } else {
           navigate(route, { replace: true });
         }
@@ -104,7 +115,7 @@ const Auth = () => {
     setSuccess('');
     setLoading(true);
     try {
-      await api.forgotPassword(forgotEmail);
+      await api.forgotPassword(forgotEmail, recoverySpace);
       setSuccess('Si cet email existe, un lien de réinitialisation vous a été envoyé.');
       setForgotEmail('');
     } catch (err) {
@@ -130,7 +141,11 @@ const Auth = () => {
       await api.resetPassword(resetToken, resetForm.newPassword);
       changeView('login');
       setSuccess('Mot de passe réinitialisé. Vous pouvez vous connecter.');
-      navigate('/auth', { replace: true });
+      if (recoverySpace === 'team' || recoverySpace === 'courier') {
+        window.location.assign(recoveryDestination);
+      } else {
+        navigate(recoveryDestination, { replace: true });
+      }
     } catch (err) {
       setError(err.message || 'Erreur lors de la réinitialisation');
     } finally {
@@ -175,7 +190,7 @@ const Auth = () => {
       <main className="auth-layout">
         <section className="auth-content" data-view={view} aria-labelledby="auth-title">
           <h1 ref={headingRef} id="auth-title" className="auth-title" tabIndex={-1}>
-            {resetView ? 'Nouveau mot de passe' : forgotView ? 'Mot de passe oublié ?' : 'Connexion'}
+            {resetView ? 'Nouveau mot de passe' : forgotView ? 'Mot de passe oublié ?' : accountSpace === 'agency' ? 'Connexion société' : 'Connexion client'}
           </h1>
           <p className="auth-description">
             {resetView
@@ -282,7 +297,13 @@ const Auth = () => {
             <Link to="/p2p-delivery" className="auth-guest">Commander sans compte <ArrowRight size={16} aria-hidden="true" /></Link>
           )}
 
-          {forgotView && (
+          {forgotView && recoverySpace !== accountSpace && (
+            <a className="auth-back auth-back-to-login" href={recoveryDestination}>
+              <ArrowLeft size={16} aria-hidden="true" />
+              Retour à mon espace
+            </a>
+          )}
+          {forgotView && recoverySpace === accountSpace && (
             <button type="button" className="auth-back auth-back-to-login" disabled={loading} onClick={() => changeView('login')}>
               <ArrowLeft size={16} aria-hidden="true" />
               Retour à la connexion

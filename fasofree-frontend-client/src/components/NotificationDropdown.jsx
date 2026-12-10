@@ -3,11 +3,12 @@
  * Proprietary and confidential. Unauthorized copying, modification or use is strictly prohibited.
  */
 
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
 import { Bell, Check, CheckCheck, X } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import useNotificationStore from '../store/notificationStore';
+import { deliverySoundEnabled, setDeliverySound } from '../hooks/useDeliveryNotificationSound';
 
 const TYPE_LABELS = {
   ORDER_UPDATE: { label: 'Commande', color: 'text-accent-primary' },
@@ -19,6 +20,7 @@ const TYPE_LABELS = {
 
 export default function NotificationDropdown({ open, onClose }) {
   const navigate = useNavigate();
+  const [sound, setSound] = useState(deliverySoundEnabled);
   const { items, unreadCount, loading, fetch: fetchNotifs, markAsRead, markAllAsRead } = useNotificationStore();
 
   useEffect(() => {
@@ -30,7 +32,7 @@ export default function NotificationDropdown({ open, onClose }) {
 
   const handleNotifClick = (notif) => {
     if (!notif.isRead) markAsRead(notif.id);
-    if (notif.actionUrl) {
+    if (typeof notif.actionUrl === 'string' && /^\/(?![\\/])/.test(notif.actionUrl)) {
       navigate(notif.actionUrl);
     }
     onClose();
@@ -79,6 +81,13 @@ export default function NotificationDropdown({ open, onClose }) {
           </div>
         </div>
 
+        <label className="flex items-center gap-2 px-4 py-2 text-xs text-text-secondary">
+          <input type="checkbox" checked={sound} onChange={(event) => {
+            setSound(event.target.checked);
+            setDeliverySound(event.target.checked);
+          }} />
+          Son des mises à jour de livraison
+        </label>
         {/* List */}
         <div className="max-h-80 overflow-y-auto">
           {loading && items.length === 0 ? (

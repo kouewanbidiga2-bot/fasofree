@@ -19,6 +19,7 @@ import useNotificationStore from '../../store/notificationStore';
 export default function Layout() {
   const { pathname, search } = useLocation();
   const landing = pathname === '/';
+  const tours = pathname === '/partenariats';
   const routeKey = pathname === '/p2p-delivery' ? pathname + search : pathname;
   const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
   const unreadCount = useNotificationStore((state) => state.unreadCount);
@@ -29,7 +30,7 @@ export default function Layout() {
   }, [routeKey]);
 
   return (
-    <div className={landing ? 'client-shell client-shell--landing' : 'client-shell'}>
+    <div className={['client-shell', landing && 'client-shell--landing', tours && 'client-shell--tours'].filter(Boolean).join(' ')}>
       <a className="client-skip-link" href="#client-content">Aller au contenu</a>
       <BottomNav />
       <div className="client-workspace">

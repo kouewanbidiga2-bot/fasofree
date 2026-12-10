@@ -11,7 +11,7 @@
  *   DRIVER_ASSIGNED  → IN_DELIVERY       via PATCH /orders/:id/status
  *   IN_DELIVERY      → DELIVERED_PENDING_CONFIRMATION  via POST /orders/:id/driver-validate
  *   DELIVERED_PENDING_CONFIRMATION → COMPLETED  par le code PIN du client
- * Le livreur ne confirme donc jamais lui-même la réception finale.
+ * Pour un colis, le livreur peut saisir le PIN communiqué par le destinataire.
  */
 import api from './api';
 
@@ -82,10 +82,14 @@ export const markPickedUp = async (orderId) => {
   return data;
 };
 
-/** Le livreur signale qu'il a remis le colis : le client confirme ensuite avec son code. */
+/** Ouvre la confirmation de réception au moment de la remise. */
 export const markDelivered = async (orderId, note) => {
   const { data } = await api.post(`/orders/${orderId}/driver-validate`, note ? { note } : {});
   return data;
+};
+
+export const confirmParcelPin = async (orderId, pinCode) => {
+  await api.post(`/orders/${orderId}/courier-confirm-pin`, { pinCode });
 };
 
 /** Disponibilité du livreur (en ligne + accepte les courses + position). */
@@ -96,11 +100,12 @@ export const setDriverStatus = async (payload) => {
 
 /**
  * Découpe le gain d'une course : montant livraison, commission plateforme
- * prélevée au livreur (125 FCFA, plafonnée côté serveur) et net à percevoir.
+ * prélevée au livreur et net à percevoir.
  */
 export const earningOf = (order) => {
   const gross = Number(order?.deliveryFee ?? 0);
-  const fee = Number(order?.driverCommissionAmount ?? 0);
+  const settled = ['COMPLETED', 'DELIVERED'].includes(order?.status);
+  const fee = settled ? Number(order?.driverCommissionAmount ?? 0) : Math.round(Math.max(0, gross) * 0.10);
   return { gross, fee, net: Math.max(0, gross - fee) };
 };
 

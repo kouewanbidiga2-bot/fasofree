@@ -30,6 +30,7 @@ import { PaymentsService } from './payments.service';
 import { InitiatePaymentDto } from './dto/initiate-payment.dto';
 import { TopupDto } from './dto/topup.dto';
 import { SasPayService } from './providers/saspay.service';
+import { GeniusPayService } from './providers/geniuspay.service';
 import { PayoutsService } from '../wallets/payouts.service';
 import { OrdersService } from '../orders/orders.service';
 import { Transaction, TransactionStatus } from './entities/transaction.entity';
@@ -42,6 +43,7 @@ export class PaymentsController {
   constructor(
     private readonly paymentsService: PaymentsService,
     private readonly sasPayService: SasPayService,
+    private readonly geniusPayService: GeniusPayService,
     private readonly walletPayoutsService: PayoutsService,
     private readonly configService: ConfigService,
     private readonly ordersService: OrdersService,
@@ -128,6 +130,85 @@ export class PaymentsController {
       this.logger.error(`Topup failed: ${(err as Error).message}`);
       throw err;
     }
+  }
+
+  @Post('webhook/geniuspay')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Webhook GeniusPay — confirmation ou échec d’un paiement',
+  })
+  async handleGeniusPayWebhook(
+    @Request() request: Request,
+    @Body() payload: any,
+    @Headers('x-webhook-signature') signature?: string,
+    @Headers('x-webhook-timestamp') timestamp?: string,
+    @Headers('x-webhook-event') event?: string,
+  ) {
+    const secret = this.geniusPayService.webhookSecret;
+    if (!secret) {
+      this.logger.error('GENIUSPAY_WEBHOOK_SECRET non configuré — webhook rejeté');
+      throw new BadRequestException('Webhook not configured');
+    }
+
+    // Signature sur le corps BRUT, contrôle d'âge inclus (cf. GeniusPayService).
+    const rawBody = (request as any).rawBody?.toString();
+    if (
+      !rawBody ||
+      !this.geniusPayService.verifyWebhookSignature(
+        rawBody,
+        signature ?? '',
+        timestamp ?? '',
+        secret,
+      )
+    ) {
+      this.logger.error('Signature webhook GeniusPay invalide');
+      throw new BadRequestException('Invalid webhook signature');
+    }
+
+    const data = payload?.data;
+    const providerRef = String(data?.reference ?? data?.id ?? '');
+    const metadataRef = String(data?.metadata?.reference ?? '');
+    if (!providerRef && !metadataRef) {
+      this.logger.warn(`[GeniusPay Webhook] ${event} sans référence — ignoré`);
+      return { success: true };
+    }
+
+    const transaction = await this.transactionRepository.findOne({
+      where: providerRef
+        ? [{ paymentGatewayId: providerRef }, { reference: metadataRef }]
+        : { reference: metadataRef },
+    });
+    if (!transaction) return { success: true };
+
+    // L'en-tête événement ne décide pas de l'encaissement : on interroge
+    // toujours GeniusPay sur la transaction identifiée.
+    const verified = await this.geniusPayService.verifyPayment(
+      providerRef || transaction.paymentGatewayId || '',
+    );
+    if (verified.status === 'PENDING') return { success: true };
+
+    if (verified.status === 'FAILED') {
+      await this.ordersService.markAsPaymentFailed(
+        transaction.orderId,
+        transaction.reference,
+      );
+      return { success: true };
+    }
+
+    if (
+      !(await this.paymentsService.validatePaymentAmount(
+        transaction.orderId,
+        verified.amount,
+      ))
+    ) {
+      throw new BadRequestException('Montant du paiement fournisseur incohérent.');
+    }
+    await this.paymentsService.processSuccessfulPayment(
+      transaction.orderId,
+      transaction.reference,
+      'GENIUSPAY',
+    );
+    return { success: true };
   }
 
   @Post('webhook/saspay')

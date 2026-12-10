@@ -11,14 +11,16 @@ import { VitePWA } from 'vite-plugin-pwa';
  * 📱 PWA Koliwa Coursier — application terrain du livreur.
  *
  * Séparée de l'app client : elle ne contient que les écrans du livreur
- * (connexion, missions, détail mission, gains, compte). `generateSW` suffit
- * ici : pas de push Firebase, seulement un cache de la coquille pour que
- * l'app s'ouvre quand le réseau est mauvais sur la route.
+ * (connexion, missions, détail mission, gains, compte). Le worker donne
+ * la priorité au réseau et garde la version installée pour le hors-ligne.
  */
 export default defineConfig({
   plugins: [
     react(),
     VitePWA({
+      strategies: 'injectManifest',
+      srcDir: 'src',
+      filename: 'sw.js',
       registerType: 'autoUpdate',
       includeAssets: ['favicon.svg', 'apple-touch-icon.png'],
       manifest: {
@@ -40,11 +42,8 @@ export default defineConfig({
           { src: 'favicon.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'any' },
         ],
       },
-      workbox: {
+      injectManifest: {
         globPatterns: ['**/*.{js,css,html,svg,png,jpg,woff,woff2}'],
-        navigateFallback: '/index.html',
-        // Les appels API et le socket ne doivent jamais recevoir l'index HTML.
-        navigateFallbackDenylist: [/^\/api/, /^\/socket\.io/],
       },
       devOptions: { enabled: false },
     }),

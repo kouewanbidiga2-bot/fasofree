@@ -233,4 +233,10 @@ export class CreateOrderDto {
   @IsOptional()
   @IsString()
   paymentMethod?: string;
+
+  // Orange Money Burkina Faso : code OTP obtenu en composant *144*4*6#.
+  @ApiPropertyOptional({ example: '123456', description: 'Code OTP Orange Money (Burkina Faso)' })
+  @IsOptional()
+  @IsString()
+  otp?: string;
 }

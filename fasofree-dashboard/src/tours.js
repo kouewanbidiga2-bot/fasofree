@@ -85,6 +85,17 @@ export async function mountTours(
     }
   }
   root.querySelector("#refresh-tours").onclick = refresh;
+  if (root.dataset.toursLive !== "1") {
+    root.dataset.toursLive = "1";
+    const live = setInterval(() => {
+      if (!isCurrent()) return clearInterval(live);
+      if (document.visibilityState !== "visible") return;
+      const active = document.activeElement;
+      if (active && active.matches("input, textarea, select")) return;
+      if (root.querySelector("details[open]")) return;
+      void refresh();
+    }, 30000);
+  }
   root.querySelectorAll("[data-tour]").forEach((form) => {
     form.onsubmit = (event) => {
       event.preventDefault();
