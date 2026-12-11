@@ -3,7 +3,9 @@
  * Proprietary and confidential. Unauthorized copying, modification or use is strictly prohibited.
  */
 
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import axios from 'axios';
 
 const CONTRACT = 'koliwa-delivery-v1';
 const DEFAULT_SUGGESTIONS = [
@@ -104,11 +106,77 @@ const FALLBACK = 'Choisissez un envoi, un retrait en boutique ou un suivi. Pour 
 
 @Injectable()
 export class AssistantService {
+  private readonly logger = new Logger(AssistantService.name);
+  private readonly geminiKey: string;
+  private readonly geminiModel: string;
+
+  constructor(private readonly configService: ConfigService) {
+    this.geminiKey = this.configService.get<string>('GEMINI_API_KEY', '');
+    this.geminiModel = this.configService.get<string>(
+      'GEMINI_MODEL',
+      'gemini-1.5-flash',
+    );
+  }
+
   meta() {
     return { name: 'Assistant Koliwa', lang: 'fr', contract: CONTRACT, suggestions: DEFAULT_SUGGESTIONS };
   }
 
-  ask(question: string) {
+  async ask(question: string) {
+    const reference = question.match(TRACKING_REFERENCE)?.[0]
+      ?.replace(/[\s-]/g, '')
+      .slice(2)
+      .toUpperCase();
+
+    if (this.geminiKey) {
+      try {
+        const aiAnswer = await this.askGemini(question);
+        if (aiAnswer) {
+          const actions = reference
+            ? [{ id: 'track' as const, reference }]
+            : DEFAULT_ACTIONS.map((id) => ({ id }));
+          return {
+            contract: CONTRACT,
+            intent: 'ai',
+            answer: aiAnswer,
+            actions,
+            suggestions: DEFAULT_SUGGESTIONS,
+          };
+        }
+      } catch (error) {
+        this.logger.warn(
+          `Gemini indisponible, repli sur le moteur local : ${
+            error instanceof Error ? error.message : String(error)
+          }`,
+        );
+      }
+    }
+
+    return this.ruleBasedAsk(question);
+  }
+
+  private async askGemini(question: string): Promise<string | null> {
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${this.geminiModel}:generateContent`;
+    const systemPrompt =
+      "Tu es l'assistant Koliwa, une plateforme de livraison. Réponds en français, de façon concise et utile (3-5 phrases max). Tu aides les clients à envoyer des colis, suivre des livraisons, payer via mobile money (Wave, Orange Money, Moov Money), et résoudre des problèmes. Ne donne pas de prix exacts ; propose d'estimer dans le formulaire de demande. Si la question n'est pas liée à la livraison, redirige poliment vers les services Koliwa.";
+    const response = await axios.post(
+      url,
+      {
+        systemInstruction: { parts: [{ text: systemPrompt }] },
+        contents: [{ parts: [{ text: question }] }],
+        generationConfig: { temperature: 0.4, maxOutputTokens: 256 },
+      },
+      {
+        params: { key: this.geminiKey },
+        timeout: 8000,
+      },
+    );
+    const text =
+      response.data?.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
+    return text || null;
+  }
+
+  private ruleBasedAsk(question: string) {
     const normalized = question
       .normalize('NFD')
       .replace(/[\u0300-\u036f]/g, '')
@@ -132,8 +200,8 @@ export class AssistantService {
     };
   }
 
-  voiceAction(question: string) {
-    const response = this.ask(question);
+  async voiceAction(question: string) {
+    const response = await this.ask(question);
     return { ...response, action: 'none', query: '', message: response.answer };
   }
 }

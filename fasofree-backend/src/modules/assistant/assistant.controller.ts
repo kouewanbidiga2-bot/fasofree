@@ -19,12 +19,12 @@ export class AssistantController {
   }
 
   @Post('ask')
-  ask(@Body() dto: AskAssistantDto) {
+  async ask(@Body() dto: AskAssistantDto) {
     return this.assistantService.ask(dto.question);
   }
 
   @Post('voice-action')
-  voiceAction(@Body() dto: VoiceActionDto) {
+  async voiceAction(@Body() dto: VoiceActionDto) {
     return this.assistantService.voiceAction(dto.question);
   }
 }

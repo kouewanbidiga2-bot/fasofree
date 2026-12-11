@@ -98,6 +98,11 @@ services:
       # Email transactionnel
       - key: RESEND_API_KEY
         sync: false
+      # IA assistant (Gemini, gratuit)
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GEMINI_MODEL
+        value: gemini-1.5-flash
       # SMS transactionnel (repli WhatsApp/e-mail) — sans SMS_PROVIDER explicite,
       # le service démarre en mode « fallback » (log uniquement, rien de parti).
       - key: SMS_PROVIDER
