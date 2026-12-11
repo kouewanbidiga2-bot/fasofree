@@ -120,9 +120,11 @@ async function bootstrap() {
       if (!origin || originAllowed(origin)) {
         callback(null, true);
       } else {
-        // 🛡️ Origine refusée : on REJETTE réellement la requête
+        // 🛡️ Origine refusée : rejet PROPRE (sans en-tête CORS), pas une
+        // erreur 500. `callback(new Error(...))` remontait au filtre
+        // d'exception et renvoyait un HTTP 500 (fuite d'info + bruit).
         logger.warn(`CORS bloquée : ${origin}`);
-        callback(new Error('Not allowed by CORS'));
+        callback(null, false);
       }
     },
     methods: 'GET,HEAD,PUT,PATCH,POST,DELETE,OPTIONS',

@@ -6,13 +6,14 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { TypeOrmModule } from '@nestjs/typeorm';
-import { ThrottlerModule, ThrottlerGuard } from '@nestjs/throttler';
+import { ThrottlerModule } from '@nestjs/throttler';
 import { APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
 
 import { getDatabaseConfig } from './config/database.config';
 import { RedisModule } from './core/redis/redis.module';
 import { REDIS_CLIENT } from './core/redis/redis.module';
 import { RedisThrottlerStorage } from './core/throttler/redis-throttler.storage';
+import { ProxyThrottlerGuard } from './common/guards/proxy-throttler.guard';
 import { AuthModule } from './modules/auth/auth.module';
 import { UsersModule } from './modules/users/users.module';
 import { BusinessesModule } from './modules/businesses/businesses.module';
@@ -150,7 +151,7 @@ import { ToursModule } from './modules/tours/tours.module';
     // 🛡️ Activation globale du Throttler Guard sur toutes les routes de l'API
     {
       provide: APP_GUARD,
-      useClass: ThrottlerGuard,
+      useClass: ProxyThrottlerGuard,
     },
     // 🧾 Intercepteur d'audit GLOBAL mais inerte sur les routes sans @Audited() :
     //    il ne journalise que les routes explicitement annotées et ne lève jamais.

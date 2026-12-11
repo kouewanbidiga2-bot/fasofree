@@ -10,6 +10,8 @@ import {
   UnauthorizedException,
   ForbiddenException,
   BadRequestException,
+  HttpException,
+  HttpStatus,
   Logger,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
@@ -51,6 +53,54 @@ const emailMatch = (email: string) =>
 @Injectable()
 export class AuthService {
   private readonly logger = new Logger(AuthService.name);
+
+  // 🛡️ ANTI-BRUTE-FORCE PAR IDENTIFIANT (indépendant de l'IP)
+  // Compte les échecs de connexion par e-mail/téléphone : une attaque qui
+  // change d'IP à chaque essai reste bloquée. Fenêtre glissante de 15 min.
+  private readonly loginFailures = new Map<
+    string,
+    { count: number; resetAt: number }
+  >();
+  private static readonly IDENTIFIER_MAX_FAILURES = 5;
+  private static readonly IDENTIFIER_WINDOW_MS = 15 * 60 * 1000;
+  private static readonly LOGIN_FAILURES_CAP = 50000;
+
+  private assertLoginAllowed(identifier: string) {
+    const key = identifier.trim().toLowerCase();
+    const entry = this.loginFailures.get(key);
+    if (!entry) return;
+    if (entry.resetAt <= Date.now()) {
+      this.loginFailures.delete(key);
+      return;
+    }
+    if (entry.count >= AuthService.IDENTIFIER_MAX_FAILURES) {
+      throw new HttpException(
+        'Trop de tentatives de connexion. Réessayez dans 15 minutes.',
+        HttpStatus.TOO_MANY_REQUESTS,
+      );
+    }
+  }
+
+  private recordLoginFailure(identifier: string) {
+    const key = identifier.trim().toLowerCase();
+    const now = Date.now();
+    const entry = this.loginFailures.get(key);
+    if (!entry || entry.resetAt <= now) {
+      if (this.loginFailures.size >= AuthService.LOGIN_FAILURES_CAP) {
+        this.loginFailures.clear();
+      }
+      this.loginFailures.set(key, {
+        count: 1,
+        resetAt: now + AuthService.IDENTIFIER_WINDOW_MS,
+      });
+      return;
+    }
+    entry.count += 1;
+  }
+
+  private clearLoginFailures(identifier: string) {
+    this.loginFailures.delete(identifier.trim().toLowerCase());
+  }
 
   constructor(
     @InjectRepository(User)
@@ -334,6 +384,9 @@ export class AuthService {
   async login(dto: LoginDto) {
     const identifier = dto.email.trim();
 
+    // 🛡️ Blocage AVANT toute requête DB si trop d'échecs récents.
+    this.assertLoginAllowed(identifier);
+
     // Détecter si c'est un téléphone (commence par + ou contient 8+ chiffres)
     const isPhone = /^\+?\d{8,}$/.test(identifier.replace(/\s/g, ''));
 
@@ -352,6 +405,7 @@ export class AuthService {
       .getOne();
 
     if (!user || !user.passwordHash) {
+      this.recordLoginFailure(identifier);
       throw new UnauthorizedException('Identifiants invalides pour cet espace.');
     }
 
@@ -389,6 +443,7 @@ export class AuthService {
         );
       }
       await this.userRepository.update(user.id, updateData);
+      this.recordLoginFailure(identifier);
       throw new UnauthorizedException('Identifiants invalides');
     }
 
@@ -415,6 +470,9 @@ export class AuthService {
         lockedUntil: null,
       });
     }
+
+    // 🛡️ Connexion réussie : on remet le compteur par identifiant à zéro.
+    this.clearLoginFailures(identifier);
 
     if (user.isEmailVerified) {
       return this.generateToken(user);
