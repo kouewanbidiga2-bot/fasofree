@@ -59,6 +59,7 @@ import { FraudModule } from './modules/fraud/fraud.module';
 import { AffiliateModule } from './modules/affiliate/affiliate.module';
 import { PushCampaignModule } from './modules/push-campaigns/push-campaign.module';
 import { ToursModule } from './modules/tours/tours.module';
+import { TasksModule } from './modules/tasks/tasks.module';
 
 @Module({
   imports: [
@@ -145,6 +146,7 @@ import { ToursModule } from './modules/tours/tours.module';
     AffiliateModule, // 🔗 Liens de suivi marchand (funnel clics → clients → commandes)
     PushCampaignModule, // 📣 Campagnes push ciblées par rôle
     ToursModule,
+    TasksModule, // 📅 Tâches datées + rappels + calendrier d'équipe
   ],
   controllers: [AppController],
   providers: [

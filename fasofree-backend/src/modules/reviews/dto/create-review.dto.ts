@@ -25,12 +25,14 @@ export class CreateReviewDto {
   @IsUUID()
   orderId: string;
 
-  @ApiProperty({
-    description: "L'identifiant du livreur, coursier ou commerce évalué",
+  @ApiPropertyOptional({
+    description:
+      'Ignoré : la cible est dérivée de la commande. Conservé pour compatibilité ; une valeur différente est refusée.',
     example: '123e4567-e89b-12d3-a456-426614174001',
   })
+  @IsOptional()
   @IsUUID()
-  targetId: string;
+  targetId?: string;
 
   @ApiProperty({
     description: 'Le type de cible évaluée (DRIVER, COURIER, BUSINESS)',

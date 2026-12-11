@@ -26,14 +26,15 @@ export const KoliwaParcel = ({ size = 40, className = '', alt = 'Koliwa' }) => (
 );
 
 /** Wordmark complet « Koliwa » — prend la couleur du texte parent. */
-export const KoliwaWordmark = ({ height = 26, className = '', label = 'Koliwa' }) => (
+export const KoliwaWordmark = ({ height = 26, className = '', label = 'Koliwa', decorative = false }) => (
   <svg
     height={height}
     viewBox="0 0 175 44"
     fill="currentColor"
     className={className}
-    role="img"
-    aria-label={label}
+    role={decorative ? undefined : 'img'}
+    aria-label={decorative ? undefined : label}
+    aria-hidden={decorative || undefined}
     focusable="false"
     preserveAspectRatio="xMinYMid meet"
   >
@@ -50,6 +51,34 @@ export const KoliwaWordmark = ({ height = 26, className = '', label = 'Koliwa' }
       d="M 154.8 12.1 C 159.1 12.1 162.9 13.8 165.4 16.8 L 166.5 13.0 L 172.4 13.0 L 172.4 40.0 L 165.7 40.0 L 165.7 36.8 C 163.0 39.5 159.3 40.6 154.8 40.6 C 146.3 40.6 140.0 34.5 140.0 26.4 C 140.0 18.2 146.3 12.1 154.8 12.1 Z M 146.6 26.5 L 149.0 24.7 L 146.6 24.7 C 145.5 24.7 144.8 23.9 144.8 22.9 L 150.9 22.9 L 152.5 23.7 C 153.6 22.1 156.2 21.8 158.6 23.0 L 157.4 20.2 L 154.4 20.2 L 154.4 18.3 L 158.8 18.3 L 162.0 26.0 C 164.9 25.2 167.8 27.5 167.8 30.5 C 167.8 33.0 165.8 35.0 163.3 35.0 C 160.8 35.0 158.8 33.0 158.8 30.5 C 158.8 29.2 159.3 28.1 160.3 27.2 L 159.6 25.7 L 156.9 28.8 L 152.5 28.8 C 153.7 31.8 151.5 35.0 148.3 35.0 C 145.8 35.0 143.8 33.0 143.8 30.5 C 143.8 28.7 144.9 27.2 146.6 26.5 Z M 146.7 30.5 C 146.7 28.4 149.9 28.4 149.9 30.5 C 149.9 32.6 146.7 32.6 146.7 30.5 Z M 161.7 30.5 C 161.7 28.4 164.9 28.4 164.9 30.5 C 164.9 32.6 161.7 32.6 161.7 30.5 Z"
     />
   </svg>
+);
+
+/** Wordmark « Koliwa Pro » — mot-symbole Koliwa + badge Pro marine. */
+export const KoliwaProWordmark = ({ height = 26, className = '', label = 'Koliwa Pro' }) => (
+  <span
+    className={`koliwa-pro-wordmark ${className}`}
+    role="img"
+    aria-label={label}
+    style={{ display: 'inline-flex', alignItems: 'center', gap: `${Math.round(height * 0.22)}px`, lineHeight: 1 }}
+  >
+    <KoliwaWordmark height={height} decorative />
+    <span
+      className="koliwa-pro-badge"
+      style={{
+        fontSize: `${Math.round(height * 0.46)}px`,
+        fontWeight: 700,
+        letterSpacing: '0.1em',
+        textTransform: 'uppercase',
+        color: '#1E3A5F',
+        lineHeight: 1,
+        padding: `${Math.round(height * 0.06)}px ${Math.round(height * 0.18)}px`,
+        borderRadius: `${Math.round(height * 0.12)}px`,
+        border: '1.5px solid #1E3A5F',
+      }}
+    >
+      Pro
+    </span>
+  </span>
 );
 
 export default KoliwaWordmark;

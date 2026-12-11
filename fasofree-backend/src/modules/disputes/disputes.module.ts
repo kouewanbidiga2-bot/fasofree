@@ -21,6 +21,7 @@ import { DisputesGateway } from './disputes.gateway';
 import { Dispute } from './entities/dispute.entity';
 import { DisputeMessage } from './entities/dispute-message.entity';
 import { DispatchModule } from '../dispatch/dispatch.module';
+import { VerifiedGuard } from '../auth/guards/verified.guard';
 
 @Module({
   imports: [
@@ -40,7 +41,7 @@ import { DispatchModule } from '../dispatch/dispatch.module';
     forwardRef(() => DispatchModule),
   ],
   controllers: [DisputesController],
-  providers: [DisputesService, DisputeListener, DisputesGateway],
+  providers: [DisputesService, DisputeListener, DisputesGateway, VerifiedGuard],
   exports: [DisputesService],
 })
 export class DisputesModule {}

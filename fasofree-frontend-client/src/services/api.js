@@ -246,11 +246,16 @@ export const api = {
   updateAddress: (id, data) => apiFetch(`/users/me/addresses/${id}`, { method: 'PATCH', body: data }),
   deleteAddress: (id) => apiFetch(`/users/me/addresses/${id}`, { method: 'DELETE' }),
 
-  // Le guide est public : aucun jeton de session ne part vers cette URL.
+  // L'assistant appelle un modèle payant : le jeton de session est exigé.
   async askAssistant(question, signal) {
+    const token = localStorage.getItem('access_token');
     const response = await fetch(`${ASSISTANT_API_URL}/assistant/ask`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
       body: JSON.stringify({ question }),
       signal,
     });

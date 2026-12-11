@@ -74,7 +74,7 @@ export class P2pDispatchService {
       }
 
       // Une seule lecture Redis pour tous les rayons. Aucun GPS périmé ne peut
-      // ouvrir une attente de 25 s ou provoquer un envoi.
+      // ouvrir une attente de 45 s ou provoquer un envoi.
       const nearby = (await this.geo.findNearbyActiveDrivers(
         pickup.latitude, pickup.longitude,
         P2P_WAVE_RADII_KM[P2P_WAVE_RADII_KM.length - 1], 100, P2P_GPS_MAX_AGE_MS,

@@ -10,11 +10,12 @@ import { useLanguage } from '../../contexts/LanguageContext';
 
 const LoyaltyWidget = () => {
   const { t } = useLanguage();
-  const [balance, setBalance] = useState(null);
+  const [summary, setSummary] = useState(null);
   const [referralStats, setReferralStats] = useState(null);
   const [referralCode, setReferralCode] = useState('');
   const [copied, setCopied] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [hidden, setHidden] = useState(false);
 
   useEffect(() => {
     loadData();
@@ -27,11 +28,12 @@ const LoyaltyWidget = () => {
         api.getReferralStats(),
         api.getReferralCode(),
       ]);
-      setBalance(balanceRes?.data?.balance ?? 0);
+      setSummary(balanceRes?.data ?? { balance: 0 });
       setReferralStats(statsRes?.data);
       setReferralCode(codeRes?.data?.code || '');
     } catch {
-      setBalance(0);
+      // Compte non vérifié ou hors ligne : on cache le bloc, sans erreur visible.
+      setHidden(true);
     } finally {
       setLoading(false);
     }
@@ -60,6 +62,17 @@ const LoyaltyWidget = () => {
     );
   }
 
+  if (hidden) return null;
+
+  const balance = summary?.balance ?? 0;
+  const freeDeliveryPoints = summary?.freeDeliveryPoints || 15;
+  const pointsToFreeDelivery = summary?.pointsToFreeDelivery ?? freeDeliveryPoints;
+  const freeDeliveryAvailable = summary?.freeDeliveryAvailable ?? 0;
+  const progress = Math.min(
+    freeDeliveryPoints,
+    Math.max(0, freeDeliveryPoints - pointsToFreeDelivery),
+  );
+
   return (
     <div className="space-y-4">
       {/* Points balance */}
@@ -67,7 +80,7 @@ const LoyaltyWidget = () => {
         <div className="flex items-center justify-between">
           <div>
             <p className="text-sm font-semibold">{t('myPoints')}</p>
-            <p className="text-3xl font-bold mt-1">{balance ?? 0}</p>
+            <p className="text-3xl font-bold mt-1">{balance}</p>
             <p className="text-xs mt-1">{t('pointsPerSpent')}</p>
           </div>
           <div className="w-12 h-12 loyalty-balance-icon rounded-full flex items-center justify-center">
@@ -75,9 +88,27 @@ const LoyaltyWidget = () => {
           </div>
         </div>
         <div className="mt-4 pt-3">
-          <p className="text-xs">
-            {t('equivalentReduction', { amount: Math.floor((balance ?? 0) / 100) })}
-          </p>
+          {freeDeliveryAvailable > 0 ? (
+            <p className="text-xs font-semibold">{t('freeDeliveryReady')}</p>
+          ) : (
+            <>
+              <p className="text-xs">
+                {t('freeDeliveryProgress', { count: pointsToFreeDelivery })}
+              </p>
+              <div
+                className="mt-2 h-1.5 rounded-full overflow-hidden bg-white/40"
+                role="progressbar"
+                aria-valuemin={0}
+                aria-valuemax={freeDeliveryPoints}
+                aria-valuenow={progress}
+              >
+                <div
+                  className="h-full rounded-full bg-current"
+                  style={{ width: `${(progress / freeDeliveryPoints) * 100}%` }}
+                />
+              </div>
+            </>
+          )}
         </div>
       </div>
 

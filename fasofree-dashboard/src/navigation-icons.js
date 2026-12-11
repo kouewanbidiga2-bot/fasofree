@@ -9,6 +9,8 @@ const shapes = {
     '<path d="M3.5 7.5 12 3l8.5 4.5v9L12 21l-8.5-4.5zM3.5 7.5 12 12l8.5-4.5M12 12v9M8 5.2l8 4.5"/>',
   "/tournees":
     '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M8 3v4m8-4v4M3 10h18m-13 6h8"/>',
+  "/taches":
+    '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M8 3v4m8-4v4M3 10h18m-9 4.5 1.6 1.6L17 13"/>',
   "/incidents": '<circle cx="12" cy="12" r="8.5"/><path d="M12 8v4m0 4h.01"/>',
   "/decisions":
     '<rect x="5" y="5" width="14" height="16" rx="2"/><path d="M9 3h6v4H9zM9 13l2 2 4-4"/>',

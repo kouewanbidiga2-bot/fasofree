@@ -11,6 +11,7 @@ import "./applications.css";
 import "./redesign.css";
 import "./passe4.css";
 import "./passe4-mobile.css";
+import "./tasks.css";
 import { mountFinanceTrends } from "./finance.js";
 import { renderPilotage, showAnalytics } from "./pilotage.js";
 import { navigationIcon } from "./navigation-icons.js";
@@ -18,6 +19,7 @@ import { mountApplications } from "./applications.js";
 import { mountManualPayouts } from "./manual-payouts.js";
 import { mountTours } from "./tours.js";
 import { mountUsers } from "./users.js";
+import { mountTasks } from "./tasks.js";
 
 const app = document.querySelector("#app");
 const tokenKey = "koliwa_dashboard_session";
@@ -46,6 +48,7 @@ const nav = [
   ["/societes", "Sociétés de livraison", ["ceo", "operations", "support"]],
   ["/livraisons", "Livraisons", ["ceo", "operations", "support"]],
   ["/tournees", "Tournées", ["ceo", "operations"]],
+  ["/taches", "Tâches et calendrier"],
   ["/incidents", "Incidents", ["ceo", "operations", "support"]],
   ["/livreurs", "Livreurs et carte", ["ceo", "operations"]],
   ["/finance", "Finance", ["ceo", "finance"]],
@@ -439,6 +442,7 @@ function render() {
     "/societes": () => mountApplications(screen(), { request, esc, isCurrent: () => run === revision, agencies: true, canAssign: hasSeat("ceo", "operations") }),
     "/livraisons": () => deliveries("all", run),
     "/tournees": () => mountTours(screen(), { request, esc, date, submit, isCurrent: () => run === revision }),
+    "/taches": () => mountTasks(screen(), { request, esc, isCurrent: () => run === revision }),
     "/incidents": () => deliveries("incidents", run),
     "/diagnostic": () => deliveries("all", run, true),
     "/decisions": () => deliveries("escalated", run),

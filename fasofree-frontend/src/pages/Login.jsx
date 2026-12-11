@@ -9,7 +9,7 @@ import { Navigate, useNavigate } from 'react-router-dom';
 import { Eye, EyeOff, MapPin } from 'lucide-react';
 import useAuthStore from '../store/authStore';
 import { ErrorNote } from '../components/ui';
-import { KoliwaParcel, KoliwaWordmark } from '../components/brand';
+import { KoliwaParcel, KoliwaProWordmark } from '../components/brand';
 
 const Login = () => {
   const token = useAuthStore((s) => s.token);
@@ -45,7 +45,7 @@ const Login = () => {
       <header className="login-brand">
         <div className="login-lockup">
           <KoliwaParcel size={46} alt="" />
-          <KoliwaWordmark height={33} />
+          <KoliwaProWordmark height={33} />
         </div>
         <p className="login-eyebrow">
           <MapPin size={13} aria-hidden="true" />

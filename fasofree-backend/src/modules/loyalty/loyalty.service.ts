@@ -11,9 +11,13 @@ import { Referral, ReferralStatus } from '../promotions/entities/referral.entity
 import { User } from '../users/entities/user.entity';
 import { randomBytes } from 'crypto';
 
-const POINTS_PER_100FCFA = 1;
-const REFERRER_BONUS = 500;
-const REFERRED_BONUS = 200;
+// 💛 Les points se comptent par commande livrée, jamais en FCFA.
+// 15 commandes = 1 livraison gratuite.
+export const POINTS_PER_ORDER = 1;
+export const FREE_DELIVERY_POINTS = 15;
+// Bonus de parrainage exprimés dans la même unité (points), pas en FCFA.
+const REFERRER_BONUS = 15;
+const REFERRED_BONUS = 5;
 
 @Injectable()
 export class LoyaltyService {
@@ -37,9 +41,13 @@ export class LoyaltyService {
     return parseInt(result?.total || '0', 10);
   }
 
-  async earnPointsFromOrder(userId: string, orderId: string, orderAmount: number): Promise<number> {
-    const pointsEarned = Math.floor(orderAmount / 100) * POINTS_PER_100FCFA;
-    if (pointsEarned <= 0) return 0;
+  async earnPointsFromOrder(
+    userId: string,
+    orderId: string,
+    _orderAmount?: number,
+  ): Promise<number> {
+    // 1 commande livrée = 1 point, quel que soit le montant payé.
+    const pointsEarned = POINTS_PER_ORDER;
 
     const expiresAt = new Date();
     expiresAt.setMonth(expiresAt.getMonth() + 12);
@@ -49,12 +57,26 @@ export class LoyaltyService {
       points: pointsEarned,
       source: LoyaltySource.ORDER,
       orderId,
-      description: `Commande #${orderId.slice(0, 8)}`,
+      description: `Commande livrée #${orderId.slice(0, 8)}`,
       expiresAt,
     });
     await this.loyaltyPointRepository.save(point);
     this.logger.log(`Earned ${pointsEarned} points for user ${userId} from order ${orderId}`);
     return pointsEarned;
+  }
+
+  /**
+   * 📊 Solde + avancement vers la livraison gratuite (15 points).
+   */
+  async getPointsSummary(userId: string) {
+    const balance = await this.getPointsBalance(userId);
+    const rest = balance % FREE_DELIVERY_POINTS;
+    return {
+      balance,
+      freeDeliveryAvailable: Math.floor(balance / FREE_DELIVERY_POINTS),
+      pointsToFreeDelivery: rest === 0 && balance > 0 ? 0 : FREE_DELIVERY_POINTS - rest,
+      freeDeliveryPoints: FREE_DELIVERY_POINTS,
+    };
   }
 
   async earnReferralBonus(referrerUserId: string, referredUserId: string): Promise<void> {

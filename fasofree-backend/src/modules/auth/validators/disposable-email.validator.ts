@@ -79,7 +79,22 @@ const DISPOSABLE_DOMAINS = new Set([
   'amiri.net', 'anappthat.com', 'ano-mail.net', 'anonbox.net',
   'anonymbox.com', 'antichef.com', 'antichef.net', 'antispam.de',
   'antispammail.de', 'armyspy.com', 'artman-conception.com', 'azmeil.tk',
+  // Domaines signalés par le pentest et boîtes jetables courantes.
+  'euploading.com', 'edu.auploading.com', 'mail.tm', 'mail.gw',
+  'temporary-mail.net', 'temp-mail.app', 'emailnator.com', 'inboxes.com',
+  'smailpro.com', 'moakt.com', 'dropmail.me', 'mailcatch.com',
+  'spamgourmet.net', 'anonaddy.me', 'mailpoof.com', 'tempmail.plus',
+  'internxt.com', 'luxusmail.org', 'mail-cryp.to', 'cs.email',
 ]);
+
+// Un sous-domaine d'un domaine jetable est aussi jetable (ex. x.mailinator.com).
+function isDisposableDomain(domain: string): boolean {
+  if (DISPOSABLE_DOMAINS.has(domain)) return true;
+  for (const blocked of DISPOSABLE_DOMAINS) {
+    if (domain.endsWith(`.${blocked}`)) return true;
+  }
+  return false;
+}
 
 @ValidatorConstraint({ name: 'IsDisposableEmail', async: false })
 export class IsDisposableEmailConstraint implements ValidatorConstraintInterface {
@@ -87,7 +102,7 @@ export class IsDisposableEmailConstraint implements ValidatorConstraintInterface
     if (!value) return false;
     const domain = value.split('@')[1]?.toLowerCase();
     if (!domain) return false;
-    return !DISPOSABLE_DOMAINS.has(domain);
+    return !isDisposableDomain(domain);
   }
 
   defaultMessage(): string {

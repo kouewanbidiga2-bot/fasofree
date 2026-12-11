@@ -3,11 +3,24 @@
  * Proprietary and confidential. Unauthorized copying, modification or use is strictly prohibited.
  */
 
-import { Injectable, BadRequestException, Logger } from '@nestjs/common';
+import {
+  BadRequestException,
+  ForbiddenException,
+  Injectable,
+  Logger,
+  NotFoundException,
+} from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
-import { Review } from './entities/review.entity';
+import { Order, OrderStatus } from '../orders/entities/order.entity';
+import { Review, ReviewTargetType } from './entities/review.entity';
 import { CreateReviewDto } from './dto/create-review.dto';
+
+// Une note n'est possible qu'après une commande réellement terminée.
+const REVIEWABLE_STATUSES = [
+  OrderStatus.COMPLETED,
+  OrderStatus.DELIVERED,
+];
 
 @Injectable()
 export class ReviewsService {
@@ -16,6 +29,8 @@ export class ReviewsService {
   constructor(
     @InjectRepository(Review)
     private readonly reviewRepository: Repository<Review>,
+    @InjectRepository(Order)
+    private readonly orderRepository: Repository<Order>,
   ) {}
 
   // Créer un avis (avec pourboire optionnel)
@@ -23,6 +38,39 @@ export class ReviewsService {
     reviewerId: string,
     dto: CreateReviewDto,
   ): Promise<Review> {
+    // 🔒 La commande doit appartenir à l'auteur de l'avis et être terminée.
+    // La cible évaluée est DÉRIVÉE de la commande : le client ne choisit plus
+    // qui il note, sinon n'importe quel compte pourrait salir un commerce.
+    const order = await this.orderRepository.findOne({
+      where: { id: dto.orderId },
+    });
+    if (!order) throw new NotFoundException('Commande introuvable');
+    if (!order.clientId || order.clientId !== reviewerId) {
+      throw new ForbiddenException(
+        'Vous ne pouvez noter que vos propres commandes',
+      );
+    }
+    if (!REVIEWABLE_STATUSES.includes(order.status)) {
+      throw new BadRequestException(
+        'Vous pourrez noter cette commande une fois terminée',
+      );
+    }
+
+    const targetId =
+      dto.targetType === ReviewTargetType.BUSINESS
+        ? order.businessId
+        : order.driverId;
+    if (!targetId) {
+      throw new BadRequestException(
+        'Aucune cible à évaluer sur cette commande',
+      );
+    }
+    if (dto.targetId && dto.targetId !== targetId) {
+      throw new BadRequestException(
+        'La cible évaluée ne correspond pas à cette commande',
+      );
+    }
+
     // Vérifier qu'il n'y a pas déjà un avis pour cette commande + ce type de cible
     const existing = await this.reviewRepository.findOne({
       where: { orderId: dto.orderId, targetType: dto.targetType },
@@ -36,7 +84,7 @@ export class ReviewsService {
     const review = this.reviewRepository.create({
       orderId: dto.orderId,
       reviewerId,
-      targetId: dto.targetId,
+      targetId,
       targetType: dto.targetType,
       score: dto.score,
       comment: dto.comment,

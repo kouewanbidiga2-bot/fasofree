@@ -14,18 +14,21 @@ import {
 import { AuthGuard } from '@nestjs/passport';
 import { ApiTags, ApiOperation } from '@nestjs/swagger';
 import { LoyaltyService } from './loyalty.service';
+import { VerifiedGuard } from '../auth/guards/verified.guard';
 
 @ApiTags('Loyalty')
 @Controller('loyalty')
-@UseGuards(AuthGuard('jwt'))
+// 🔒 Les points et le parrainage exigent un compte vérifié : un compte
+// jetable fraîchement créé ne peut pas farmer les bonus.
+@UseGuards(AuthGuard('jwt'), VerifiedGuard)
 export class LoyaltyController {
   constructor(private readonly loyaltyService: LoyaltyService) {}
 
   @Get('me')
   @ApiOperation({ summary: 'Get loyalty points balance' })
   async getBalance(@Req() req: any) {
-    const balance = await this.loyaltyService.getPointsBalance(req.user.userId);
-    return { success: true, data: { balance } };
+    const summary = await this.loyaltyService.getPointsSummary(req.user.userId);
+    return { success: true, data: summary };
   }
 
   @Get('me/history')

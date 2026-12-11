@@ -8,10 +8,10 @@ import { ConfigService } from '@nestjs/config';
 import Redis from 'ioredis';
 import { Order } from './entities/order.entity';
 import { DispatchGateway } from '../dispatch/dispatch.gateway';
-import {
-  DeliveryPricingService,
+import { DeliveryPricingService,
   VehicleType,
 } from './delivery-pricing.service';
+import { MERCHANT_WAVE_RADII_KM } from '../dispatch/delivery-rules';
 
 export interface DriverLocation {
   driverId: string;
@@ -268,15 +268,18 @@ export class GeoDispatchService {
    * 📡 3. Engine de Dispatch Adaptatif
    */
   async dispatchOrderToCandidateDrivers(order: Order): Promise<boolean> {
-    if (!order.deliveryLocation) {
+    // Le livreur doit être proche du lieu de ramassage (le commerce), pas du
+    // lieu de livraison : c'est là qu'il doit aller chercher le colis.
+    const origin = order.pickupLocation ?? order.deliveryLocation;
+    if (!origin) {
       this.logger.warn(
         `[Dispatch Aborted] Pas de coordonnées GPS sur la commande #${order.id}`,
       );
       return false;
     }
 
-    const { latitude, longitude } = order.deliveryLocation;
-    const radiusStepsInKm = [3.0, 5.0, 10.0];
+    const { latitude, longitude } = origin;
+    const radiusStepsInKm = MERCHANT_WAVE_RADII_KM;
     let candidates: CandidateDriverMatch[] = [];
 
     for (const radius of radiusStepsInKm) {
@@ -288,7 +291,7 @@ export class GeoDispatchService {
       );
       if (candidates.length > 0) {
         this.logger.log(
-          `[Dispatch Match] ${candidates.length} livreur(s) actif(s) trouvé(s) dans un rayon de ${radius} km pour la commande #${order.id}`,
+          `[Dispatch Match] ${candidates.length} livreur(s) actif(s) trouvé(s) dans un rayon de ${radius} km autour du ramassage pour la commande #${order.id}`,
         );
         break;
       }
@@ -296,7 +299,7 @@ export class GeoDispatchService {
 
     if (candidates.length === 0) {
       this.logger.warn(
-        `[Dispatch Miss] Aucun livreur actif disponible dans un rayon de 10 km pour la commande #${order.id}`,
+        `[Dispatch Miss] Aucun livreur actif disponible dans un rayon de ${radiusStepsInKm[radiusStepsInKm.length - 1]} km autour du ramassage pour la commande #${order.id}`,
       );
       return false;
     }
@@ -321,7 +324,7 @@ export class GeoDispatchService {
 
     this.dispatchGateway.notifyCandidateDrivers(candidateIds, {
       orderId: order.id,
-      pickupAddress: order.businessId,
+      pickupAddress: order.pickupLocation?.address ?? null,
       deliveryFee: Number(deliveryFee),
       totalAmount: Number(order.totalAmount),
       distanceKm: Number(closestDriver.distanceKm.toFixed(2)),

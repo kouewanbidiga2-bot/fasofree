@@ -27,6 +27,7 @@ import { MerchantRefundDto } from './dto/merchant-refund.dto';
 import { ListDisputesQueryDto } from './dto/list-disputes-query.dto';
 import { DisputeResolution } from './entities/dispute.entity';
 import { DisputesService } from './disputes.service';
+import { VerifiedGuard } from '../auth/guards/verified.guard';
 
 type AuthRequest = ExpressRequest & {
   user: { userId: string; role: UserRole };
@@ -35,7 +36,9 @@ type AuthRequest = ExpressRequest & {
 @ApiTags('Disputes')
 @ApiBearerAuth('JWT-auth')
 @Controller('disputes')
-@UseGuards(AuthGuard('jwt'))
+// 🔒 Un compte non vérifié ne peut pas ouvrir de litige ni écrire au support :
+// cela stoppe le spam de litiges depuis des comptes jetables.
+@UseGuards(AuthGuard('jwt'), VerifiedGuard)
 export class DisputesController {
   constructor(private readonly disputes: DisputesService) {}
 

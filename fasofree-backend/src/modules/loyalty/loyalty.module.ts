@@ -11,11 +11,12 @@ import { LoyaltyListener } from './loyalty.listener';
 import { LoyaltyPoint } from './entities/loyalty-point.entity';
 import { Referral } from '../promotions/entities/referral.entity';
 import { User } from '../users/entities/user.entity';
+import { VerifiedGuard } from '../auth/guards/verified.guard';
 
 @Module({
   imports: [TypeOrmModule.forFeature([LoyaltyPoint, Referral, User])],
   controllers: [LoyaltyController],
-  providers: [LoyaltyService, LoyaltyListener],
+  providers: [LoyaltyService, LoyaltyListener, VerifiedGuard],
   exports: [LoyaltyService],
 })
 export class LoyaltyModule {}

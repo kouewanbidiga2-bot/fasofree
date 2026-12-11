@@ -24,9 +24,9 @@ export default defineConfig({
       registerType: 'autoUpdate',
       includeAssets: ['favicon.svg', 'apple-touch-icon.png'],
       manifest: {
-        name: 'Koliwa Coursier',
-        short_name: 'Koliwa',
-        description: 'Courses, navigation et gains du livreur Koliwa.',
+        name: 'Koliwa Pro',
+        short_name: 'Koliwa Pro',
+        description: 'Courses, navigation et gains du livreur Koliwa Pro.',
         start_url: '/',
         scope: '/',
         display: 'standalone',

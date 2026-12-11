@@ -150,13 +150,13 @@ const Register = () => {
         const versions = {};
         for (const code of ['FR-CGU-001', 'FR-PRIV-002']) {
           const doc = Array.isArray(docs) && docs.find((d) => d.docCode === code);
-          versions[code] = doc?.version || '1.0';
+          // Pas de version codée en dur : une ancienne version ferait échouer
+          // l'inscription (« Le document a évolué »).
+          if (doc?.version) versions[code] = doc.version;
         }
         if (!cancelled) setLegalVersions(versions);
       } catch {
-        if (!cancelled) {
-          setLegalVersions({ 'FR-CGU-001': '1.0', 'FR-PRIV-002': '1.0' });
-        }
+        if (!cancelled) setLegalVersions({});
       } finally {
         if (!cancelled) setLegalLoading(false);
       }
@@ -170,7 +170,7 @@ const Register = () => {
   // Liste {docCode, docVersion} des documents obligatoires acceptés.
   const buildAcceptedDocs = () =>
     ['FR-CGU-001', 'FR-PRIV-002']
-      .map((docCode) => ({ docCode, docVersion: legalVersions[docCode] || '1.0' }))
+      .map((docCode) => ({ docCode, docVersion: legalVersions[docCode] }))
       .filter((d) => Boolean(d.docVersion));
 
   const set = (field, value) => setFormData((d) => ({ ...d, [field]: value }));
@@ -207,6 +207,11 @@ const Register = () => {
     if (!acceptedLegal) {
       newErrors.legal =
         'Vous devez accepter les Conditions Générales d’Utilisation et la Politique de Confidentialité';
+    } else if (!legalLoading && buildAcceptedDocs().length < 2) {
+      // Les versions à jour n'ont pas pu être lues : mieux vaut bloquer que
+      // d'envoyer une version obsolète et faire échouer l'inscription.
+      newErrors.legal =
+        'Impossible de lire la version des documents légaux. Rechargez la page puis réessayez.';
     }
 
     if (activeTab === 'client') {

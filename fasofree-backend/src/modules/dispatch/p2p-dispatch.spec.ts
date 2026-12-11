@@ -52,14 +52,14 @@ describe('Offres progressives de livraison', () => {
     const { order, geo, service } = fixture();
     const first = await service['advance'](order.id);
     expect(first?.driverIds).toEqual(['proche']);
-    expect(geo.findNearbyActiveDrivers).toHaveBeenCalledWith(pickup.latitude, pickup.longitude, 10, 100, P2P_GPS_MAX_AGE_MS);
+    expect(geo.findNearbyActiveDrivers).toHaveBeenCalledWith(pickup.latitude, pickup.longitude, 12, 100, P2P_GPS_MAX_AGE_MS);
     expect(await service['advance'](order.id)).toBeNull();
     expect(activeP2pOffer(order, 'proche', first?.expiresAt.getTime())).toBeUndefined();
     if (order.dispatchCandidates?.[0]) order.dispatchCandidates[0].offerExpiresAt = new Date(0).toISOString();
     order.nextP2pDispatchAt = new Date(0);
     const next = await service['advance'](order.id);
     expect(next?.driverIds).toEqual(['suivant']);
-    expect(order.p2pDispatchWave).toBe(3);
+    expect(order.p2pDispatchWave).toBe(2);
   });
 
   it('saute les cercles vides et ne publie rien après attribution', async () => {
@@ -67,7 +67,7 @@ describe('Offres progressives de livraison', () => {
     users.find.mockResolvedValue([{ id: 'suivant' }]);
     const offer = await service['advance'](order.id);
     expect(offer?.driverIds).toEqual(['suivant']);
-    expect(order.p2pDispatchWave).toBe(3);
+    expect(order.p2pDispatchWave).toBe(2);
     order.driverId = 'suivant';
     order.status = OrderStatus.DRIVER_ASSIGNED;
     await service['deliverOffer'](order.id, offer!.driverIds, offer!.expiresAt);

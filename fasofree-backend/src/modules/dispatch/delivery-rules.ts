@@ -8,8 +8,19 @@ import { FulfillmentType, Order, OrderStatus, OrderType } from '../orders/entiti
 
 export const MAX_ACTIVE_DELIVERIES_PER_DRIVER = 3;
 export const DISPATCH_ZONE_RADIUS_KM = 2;
-export const P2P_WAVE_RADII_KM = [1, 2.5, 5, 8, 10] as const;
-export const P2P_OFFER_DURATION_MS = 25_000;
+// Progression voulue : on démarre à 2 km, puis +2 km à chaque vague.
+// La première vague qui trouve un livreur est utilisée tout de suite : si un
+// livreur est à 6 km, la vague 6 km part immédiatement (pas d'attente).
+// L'attente n'existe que quand personne n'est disponible dans le rayon courant.
+export const P2P_WAVE_RADII_KM = [2, 4, 6, 8, 10, 12] as const;
+
+// Commandes marchand : mêmes paliers, appliqués sans attente (recherche
+// immédiate du premier palier qui contient un livreur). Le point de référence
+// est le lieu de ramassage (le commerce), jamais le lieu de livraison.
+export const MERCHANT_WAVE_RADII_KM = [2, 4, 6, 8, 10] as const;
+// 45 s : le livreur a le temps de voir l'appel et d'accepter, sans faire
+// attendre le client plus longtemps que nécessaire.
+export const P2P_OFFER_DURATION_MS = 45_000;
 export const P2P_GPS_MAX_AGE_MS = 60_000;
 
 export const ACTIVE_DELIVERY_STATUSES = [
